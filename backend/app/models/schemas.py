@@ -32,6 +32,12 @@ class AnalyzeResponse(BaseModel):
 class MigrateRequest(BaseModel):
     code: str = Field(..., description="The source code to migrate", min_length=1)
     language: Literal["python", "javascript"] = Field(...)
+    repo_id: str | None = Field(
+        None,
+        description="Optional: ID of a previously indexed repo (via POST /index). "
+                    "When provided, similar code from that repo is retrieved and "
+                    "passed to the migration agent as context.",
+    )
  
  
 class MigrateResponse(BaseModel):

@@ -36,7 +36,7 @@ def migrate(request: MigrateRequest) -> MigrateResponse:
 
     # Step 2: hand the findings + code to the agent.
     try:
-        result = run_migration(request.code, request.language, findings)
+        result = run_migration(request.code, request.language, findings, repo_id=request.repo_id)
     except Exception as e:
         # LLM calls can fail for many reasons (rate limits, network,
         # missing API key) -- surface it clearly instead of a raw 500.

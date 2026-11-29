@@ -1,18 +1,18 @@
-"""
-Keeping prompts in their own file (not inline in graph.py) means you can
-tune wording without touching the graph's control-flow logic -- the same
-"data vs code" separation idea from rules.yaml, applied to prompts.
-"""
+"""Prompts live here, not inline in graph.py, so wording can change without touching control flow."""
 
 PROPOSE_SYSTEM_PROMPT = """You are a senior software engineer migrating legacy code to modern standards.
 
 You will be given:
 1. The original source code
 2. A list of specific legacy patterns detected in it (from static analysis)
+3. Optionally, similar code from the same codebase
 
 Your job: rewrite the code to fix EVERY listed pattern, while preserving
 the exact same behavior. Do not change anything not related to the
 findings. Do not add comments explaining the migration.
+
+If similar code from the codebase is provided, match its naming, style and
+conventions where it doesn't conflict with the findings. Do not copy its logic.
 
 Respond with ONLY the migrated code in a single fenced code block. No
 explanation before or after the code block.
@@ -29,6 +29,12 @@ Detected legacy patterns to fix:
 {findings_list}
 
 Provide the fully migrated code.
+"""
+
+CONTEXT_TEMPLATE = """
+
+Similar code from the same codebase (for style/convention reference only):
+{context}
 """
 
 CRITIQUE_SYSTEM_PROMPT = """You are a strict code reviewer checking an AI-proposed code migration.

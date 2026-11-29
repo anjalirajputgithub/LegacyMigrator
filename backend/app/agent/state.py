@@ -1,8 +1,6 @@
 """
 The graph's shared state. Every node reads from this and returns updates
-to it -- LangGraph merges those updates back in automatically. Think of
-this as the one "form" that gets passed from station to station, with
-each station filling in a new field.
+to it -- LangGraph merges those updates back in automatically.
 """
 
 from typing import TypedDict, Literal
@@ -13,11 +11,13 @@ class MigrationState(TypedDict):
     source_code: str
     language: str
     findings: list[dict]          # from Phase 1's analyzer -- the "what's wrong" list
+    repo_id: str                  # Phase 3: which indexed codebase to pull context from ("" = none)
 
     # Filled in as the graph runs:
-    proposed_code: str            # the LLM's migration attempt
-    critique: str                 # the LLM's own review of its attempt
-    verdict: Literal["approve", "revise", ""]  # decides whether to loop back
+    context: str                  # Phase 3: similar code retrieved from the codebase
+    proposed_code: str
+    critique: str
+    verdict: Literal["approve", "revise", ""]
     revision_count: int           # safety limit so it can't loop forever
-    final_code: str               # what actually gets returned to the caller
-    explanation: str              # human-readable summary of what changed and why
+    final_code: str
+    explanation: str

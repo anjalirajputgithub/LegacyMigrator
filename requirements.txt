@@ -26,6 +26,7 @@ tiktoken
 
 # Phase 3: RAG
 qdrant-client
+fastembed
 
 # Phase 4: sandboxing 
 docker  

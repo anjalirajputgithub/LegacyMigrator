@@ -1,35 +1,31 @@
 """
-The actual agent: propose a migration -> critique it against the
-original -> either loop back for a revision, or finalize.
-
-This is the piece that makes this an AGENT rather than a single prompt
-call. A plain "ask the LLM to migrate this code" is one API call with no
-self-checking. Here, the LLM's own output gets reviewed by a second LLM
-call before anything is returned -- closer to how a human would draft,
-then re-read their own work before submitting it.
+The agent: retrieve context -> propose a migration -> critique it ->
+either loop back for a revision, or finalize.
 """
 
+import logging
 import re
+from typing import Literal
+
 from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, END
 from pydantic import BaseModel, Field
-from typing import Literal
 
 from app.agent.state import MigrationState
 from app.agent.llm import get_llm
 from app.agent.prompt import (
-    PROPOSE_SYSTEM_PROMPT, PROPOSE_USER_TEMPLATE,
+    PROPOSE_SYSTEM_PROMPT, PROPOSE_USER_TEMPLATE, CONTEXT_TEMPLATE,
     CRITIQUE_SYSTEM_PROMPT, CRITIQUE_USER_TEMPLATE,
     format_findings,
 )
+from app.rag.retrieve import retrieve_context, format_context
 
-MAX_REVISIONS = 2  # safety limit -- never loop forever, even if the LLM keeps saying "revise"
+logger = logging.getLogger("migration_agent")
+
+MAX_REVISIONS = 2  # never loop forever, even if the LLM keeps saying "revise"
 
 
 def _extract_code_block(text: str) -> str:
-    """Pulls the code out of a ```lang ... ``` fenced block. Falls back to
-    the raw text if the model didn't fence it (defensive -- LLMs don't
-    always follow formatting instructions perfectly)."""
     match = re.search(r"```(?:\w+)?\n(.*?)```", text, re.DOTALL)
     return match.group(1).strip() if match else text.strip()
 
@@ -39,48 +35,54 @@ class CritiqueResult(BaseModel):
     critique: str = Field(description="Specific, actionable feedback -- what's wrong and what to fix")
 
 
+def retrieve_node(state: MigrationState) -> dict:
+    """Pull similar code from the indexed repo. Optional by design: no
+    repo_id, or any retrieval failure, just means 'no context' -- the
+    migration still runs. RAG should improve answers, never block them."""
+    repo_id = state.get("repo_id")
+    if not repo_id:
+        return {"context": ""}
+    try:
+        hits = retrieve_context(repo_id, state["source_code"])
+        return {"context": format_context(hits)}
+    except Exception as e:
+        logger.warning("Context retrieval failed, continuing without it: %s", e)
+        return {"context": ""}
+
+
 def propose_node(state: MigrationState) -> dict:
     llm = get_llm()
-    findings_list = format_findings(state["findings"])
+    user_text = PROPOSE_USER_TEMPLATE.format(
+        language=state["language"],
+        source_code=state["source_code"],
+        findings_list=format_findings(state["findings"]),
+    )
+    if state.get("context"):
+        user_text += CONTEXT_TEMPLATE.format(context=state["context"])
 
-    messages = [
-        SystemMessage(content=PROPOSE_SYSTEM_PROMPT),
-        HumanMessage(content=PROPOSE_USER_TEMPLATE.format(
-            language=state["language"],
-            source_code=state["source_code"],
-            findings_list=findings_list,
-        )),
-    ]
+    messages = [SystemMessage(content=PROPOSE_SYSTEM_PROMPT), HumanMessage(content=user_text)]
 
-    # If this is a revision (not the first attempt), include the prior
-    # critique so the model knows what to fix instead of guessing again.
     if state.get("critique"):
         messages.append(HumanMessage(
             content=f"Your previous attempt was rejected for this reason:\n{state['critique']}\n\nTry again."
         ))
 
     response = llm.invoke(messages)
-    proposed_code = _extract_code_block(response.content)
-
-    return {"proposed_code": proposed_code}
+    return {"proposed_code": _extract_code_block(response.content)}
 
 
 def critique_node(state: MigrationState) -> dict:
     llm = get_llm().with_structured_output(CritiqueResult)
-    findings_list = format_findings(state["findings"])
-
     messages = [
         SystemMessage(content=CRITIQUE_SYSTEM_PROMPT),
         HumanMessage(content=CRITIQUE_USER_TEMPLATE.format(
             language=state["language"],
             source_code=state["source_code"],
-            findings_list=findings_list,
+            findings_list=format_findings(state["findings"]),
             proposed_code=state["proposed_code"],
         )),
     ]
-
     result: CritiqueResult = llm.invoke(messages)
-
     return {
         "critique": result.critique,
         "verdict": result.verdict,
@@ -96,14 +98,9 @@ def finalize_node(state: MigrationState) -> dict:
 
 
 def route_after_critique(state: MigrationState) -> str:
-    """Decides: loop back for another attempt, or finalize.
-    This is the actual 'agentic' decision point in the graph."""
     if state["verdict"] == "approve":
         return "finalize"
     if state["revision_count"] >= MAX_REVISIONS:
-        # Ran out of attempts -- finalize with whatever we have rather
-        # than looping forever. The explanation will make clear it wasn't
-        # fully approved.
         return "finalize"
     return "propose"
 
@@ -111,11 +108,13 @@ def route_after_critique(state: MigrationState) -> str:
 def build_graph():
     graph = StateGraph(MigrationState)
 
+    graph.add_node("retrieve", retrieve_node)
     graph.add_node("propose", propose_node)
     graph.add_node("critique", critique_node)
     graph.add_node("finalize", finalize_node)
 
-    graph.set_entry_point("propose")
+    graph.set_entry_point("retrieve")
+    graph.add_edge("retrieve", "propose")
     graph.add_edge("propose", "critique")
     graph.add_conditional_edges("critique", route_after_critique, {
         "propose": "propose",
@@ -126,16 +125,17 @@ def build_graph():
     return graph.compile()
 
 
-# Compiled once at import time, reused across requests.
 migration_graph = build_graph()
 
 
-def run_migration(source_code: str, language: str, findings: list[dict]) -> dict:
+def run_migration(source_code: str, language: str, findings: list[dict], repo_id: str | None = None) -> dict:
     """The one function the API layer calls."""
     initial_state: MigrationState = {
         "source_code": source_code,
         "language": language,
         "findings": findings,
+        "repo_id": repo_id or "",
+        "context": "",
         "proposed_code": "",
         "critique": "",
         "verdict": "",
