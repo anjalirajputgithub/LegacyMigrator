@@ -46,6 +46,8 @@ Compare the ORIGINAL code and the PROPOSED migration. Check:
 
 If everything checks out, verdict = "approve".
 If anything is wrong, missing, or looks like it changes behavior, verdict = "revise" and explain exactly what's wrong so it can be fixed.
+
+Respond in JSON with two keys: "verdict" ("approve" or "revise") and "critique" (string).
 """
 
 CRITIQUE_USER_TEMPLATE = """Original code:

@@ -72,7 +72,7 @@ def propose_node(state: MigrationState) -> dict:
 
 
 def critique_node(state: MigrationState) -> dict:
-    llm = get_llm().with_structured_output(CritiqueResult)
+    llm = get_llm().with_structured_output(CritiqueResult, method="json_mode")
     messages = [
         SystemMessage(content=CRITIQUE_SYSTEM_PROMPT),
         HumanMessage(content=CRITIQUE_USER_TEMPLATE.format(

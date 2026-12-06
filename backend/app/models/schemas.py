@@ -38,8 +38,24 @@ class MigrateRequest(BaseModel):
                     "When provided, similar code from that repo is retrieved and "
                     "passed to the migration agent as context.",
     )
+    tests: str | None = Field(
+        None,
+        max_length=100_000,
+        description=(
+            "Optional test file. If given, the migrated code is run against it in a sandbox. "
+            "Python: unittest, saved as test_solution.py, import with `from solution import ...`. "
+            "JavaScript: node:test, saved as solution.test.js, import with `require('./solution')`."
+        ),
+    )
  
- 
+
+class Verification(BaseModel):
+    status: Literal["verified", "failed", "timeout", "error", "skipped"]
+    tests_run: int | None = None
+    tests_failed: int | None = None
+    duration_s: float | None = None
+    output: str = ""
+
 class MigrateResponse(BaseModel):
     language: str
     original_code: str
@@ -47,3 +63,5 @@ class MigrateResponse(BaseModel):
     explanation: str
     findings_fixed: int
     revisions: int
+    verified: bool = False
+    verification: Verification

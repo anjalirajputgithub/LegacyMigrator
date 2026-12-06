@@ -7,6 +7,7 @@ constructs an LLM client directly.
 import os
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 load_dotenv()
 
