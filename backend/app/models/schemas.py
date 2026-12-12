@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field
 
+from app.characterization.models import Dataset, Options
+
 
 def _utf8_text(value: str) -> str:
     try:
@@ -28,6 +30,10 @@ class AnalyzeRequest(BaseModel):
     )
 
 
+class CharacterizeRequest(AnalyzeRequest, Options):
+    source_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+
+
 class Finding(BaseModel):
     line: int
     rule_id: str
@@ -43,6 +49,9 @@ class AnalyzeResponse(BaseModel):
 
 
 class MigrateRequest(BaseModel):
+    characterization: Options | None = Field(
+        None, description="Capture original-code behavior before migration using these options.",
+    )
     code: Utf8Text = Field(..., description="The source code to migrate", min_length=1, max_length=50_000)
     language: Literal["python", "javascript"] = Field(...)
     repo_id: Utf8Text | None = Field(
@@ -96,3 +105,4 @@ class MigrateResponse(BaseModel):
     failure_reason: str | None = None
     llm_request_count: int = 0
     migration_duration_s: float = 0
+    characterization: Dataset | None = None

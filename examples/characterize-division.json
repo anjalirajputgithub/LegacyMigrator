@@ -1,0 +1,7 @@
+{
+  "language": "python",
+  "code": "def divide(a, b):\n    return a / b\n",
+  "max_cases_per_function": 12,
+  "max_total_cases": 12,
+  "seed": 42
+}

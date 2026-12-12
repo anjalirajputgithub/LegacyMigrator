@@ -41,3 +41,6 @@ Desktop.ini
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+
+# Local original-code observations
+/backend/data/characterizations/

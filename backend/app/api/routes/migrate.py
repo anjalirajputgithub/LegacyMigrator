@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.agent.graph import run_migration
 from app.analyzer.validation import SyntaxCheckUnavailable, check_syntax, migration_findings
+from app.characterization.service import characterize
 from app.diagnostics import safe_diagnostic
 from app.metrics import record_migration
 from app.models.schemas import MigrateRequest, MigrateResponse
@@ -25,6 +26,10 @@ def migrate(request: MigrateRequest) -> MigrateResponse:
     except RuntimeError:
         raise HTTPException(503, "Static analysis could not evaluate the source.") from None
 
+    dataset = (
+        characterize(request.code, request.language, request.characterization)
+        if request.characterization is not None else None
+    )
     if not findings:
         try:
             errors = [safe_diagnostic(error, 400) for error in check_syntax(request.code, request.language)]
@@ -40,11 +45,12 @@ def migrate(request: MigrateRequest) -> MigrateResponse:
             failure_reason=None if syntax_valid else explanation,
             verification=skipped_verification("No migration was attempted."),
             migration_duration_s=round(monotonic() - start, 4),
+            characterization=dataset,
         )
 
     result = run_migration(request.code, request.language, findings, repo_id=request.repo_id, tests=request.tests)
     response = MigrateResponse(
-        language=request.language, original_code=request.code, **result,
+        language=request.language, original_code=request.code, characterization=dataset, **result,
         verified=result["verification"]["status"] == "verified",
         migration_duration_s=round(monotonic() - start, 4),
     )

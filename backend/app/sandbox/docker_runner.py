@@ -70,6 +70,14 @@ class Sandbox(Protocol):
 
 # ---------- pure helpers (unit-testable without Docker) ----------
 
+def python2_enabled() -> bool:
+    return os.environ.get("CHARACTERIZATION_ENABLE_PYTHON2") == "1"
+
+
+def python2_image() -> str:
+    return os.environ.get("SANDBOX_PYTHON2_IMAGE", "python:2.7.18-slim")
+
+
 def make_tar(files: dict[str, str]) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
@@ -95,6 +103,10 @@ def build_script(language: str) -> str:
 
 
 def build_docker_command(language: str, container_name: str, image: str | None = None) -> list[str]:
+    return _docker_command(container_name, image or IMAGES[language], build_script(language))
+
+
+def _docker_command(container_name: str, image: str, script: str) -> list[str]:
     proxy_names = (*PROXY_VARIABLES, *(name.lower() for name in PROXY_VARIABLES))
     proxy_overrides = [part for name in proxy_names for part in ("-e", f"{name}=")]
     return [
@@ -115,8 +127,8 @@ def build_docker_command(language: str, container_name: str, image: str | None =
         "-e", "HOME=/tmp",
         *proxy_overrides,
         "-w", "/tmp",
-        image or IMAGES[language],
-        "sh", "-c", build_script(language),
+        image,
+        "sh", "-c", script,
     ]
 
 
@@ -175,11 +187,11 @@ def classify(language: str, returncode: int, output: str, image: str, duration: 
     return result("failed", output, tests_run=run, tests_failed=failed)
 
 
-def docker_resource_error() -> str | None:
+def docker_resource_error(timeout=5) -> str | None:
     try:
         result = subprocess.run(
             ["docker", "info", "--format", "{{.MemoryLimit}} {{.SwapLimit}} {{.CPUCfsQuota}} {{.PidsLimit}}"],
-            capture_output=True, text=True, timeout=5, check=True,
+            capture_output=True, text=True, timeout=timeout, check=True,
         )
     except FileNotFoundError:
         return "Docker is not installed or not on PATH."
@@ -231,31 +243,72 @@ class DockerSandbox:
         if len(code) > MAX_CODE_CHARS or len(tests) > MAX_TEST_CHARS:
             return RunResult("error", "Code or tests exceed sandbox input limits.")
 
-        name = f"legacy-sandbox-{uuid.uuid4().hex[:12]}"
         image = IMAGES[language]
-        cmd = build_docker_command(language, name, image)
-        payload = make_tar({CODE_FILE[language]: code, TEST_FILE[language]: tests})
+        raw = self._run(image, build_script(language), {CODE_FILE[language]: code, TEST_FILE[language]: tests})
+        if raw.exit_code is None:
+            return raw
+        return classify(language, raw.exit_code, raw.output, image, raw.duration_s)
 
-        if not self._slots.acquire(timeout=self.timeout_s):
-            return RunResult("error", "Sandbox capacity is busy. Try again when another migration finishes.")
+    def run_original(self, runtime: str, code: str, harness: str, request: str,
+                     timeout_s: float) -> RunResult:
+        if runtime == "python2.7":
+            if not python2_enabled():
+                return RunResult("error", "Legacy Python 2 execution is disabled.")
+            image, extension, command = python2_image(), "py", "python -B harness.py"
+        elif runtime == "node":
+            image, extension, command = IMAGES["javascript"], "js", "node harness.cjs"
+        else:
+            return RunResult("error", "Unsupported characterization runtime.")
+        if len(code) > MAX_CODE_CHARS or len(request.encode("utf-8")) > 9000:
+            return RunResult("error", "Original source or argument data exceeds sandbox limits.")
+        harness_file = "harness.py" if extension == "py" else "harness.cjs"
+        files = {f"original.{extension}": code, harness_file: harness, "request.json": request}
+        script = "mkdir -p /tmp/work && tar -x -f - -C /tmp/work && cd /tmp/work && exec " + command
+        raw = self._run(image, script, files, timeout_s=timeout_s)
+        if raw.exit_code in (125, 126, 127) or (
+            raw.exit_code and any(marker in raw.output for marker in _DOCKER_DOWN_MARKERS)
+        ):
+            return RunResult("error", f"Cannot start the approved runtime image {image}. Check Docker and pull the image.",
+                             exit_code=raw.exit_code, duration_s=raw.duration_s)
+        return raw
+
+    def _run(self, image: str, script: str, files: dict[str, str], *, timeout_s: float | None = None) -> RunResult:
+        started = time.monotonic()
+        limit = self.timeout_s if timeout_s is None else min(self.timeout_s, timeout_s)
+        name = f"legacy-sandbox-{uuid.uuid4().hex[:12]}"
+        cmd = _docker_command(name, image, script)
+        payload = make_tar(files)
+
+        def budget():
+            return limit - (time.monotonic() - started)
+
+        if budget() <= 0 or not self._slots.acquire(timeout=budget()):
+            return RunResult("error", "Sandbox capacity is busy. Try again when another operation finishes.")
         try:
-            error = docker_resource_error()
+            remaining = budget() if timeout_s is not None else 5
+            if remaining <= 0:
+                return RunResult("timeout", "The sandbox deadline expired before execution.")
+            error = docker_resource_error(timeout=min(5, remaining))
             if error:
-                return RunResult("error", error)
-            start = time.monotonic()
+                return RunResult("error", error, duration_s=time.monotonic() - started)
+            remaining = budget() if timeout_s is not None else limit
+            if remaining <= 0:
+                return RunResult("timeout", "The sandbox deadline expired before execution.")
             try:
-                proc = _capture(cmd, payload, timeout=self.timeout_s)
+                proc = _capture(cmd, payload, timeout=remaining)
             except subprocess.TimeoutExpired:
                 self._remove(name)
-                return RunResult("timeout", f"Tests exceeded the {self.timeout_s:g}s limit.",
-                                 duration_s=time.monotonic() - start)
+                return RunResult("timeout", f"Sandbox execution exceeded the {limit:g}s limit.",
+                                 duration_s=time.monotonic() - started)
             except OSError:
                 self._remove(name)
-                return RunResult("error", "The Docker client could not launch the sandbox.")
+                return RunResult("error", "The Docker client could not launch the sandbox.",
+                                 duration_s=time.monotonic() - started)
             if proc.returncode:
                 self._remove(name)
             output = (proc.stdout + proc.stderr).decode(errors="replace")
-            return classify(language, proc.returncode, output, image, time.monotonic() - start)
+            return RunResult("passed" if proc.returncode == 0 else "failed", output,
+                             proc.returncode, duration_s=time.monotonic() - started)
         finally:
             self._slots.release()
 
