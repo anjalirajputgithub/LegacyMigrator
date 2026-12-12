@@ -1,13 +1,14 @@
 """The versioned JSON contract for input generation and observations."""
 
 from hashlib import sha256
+import json
 import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 Language = Literal["python", "javascript"]
-Runtime = Literal["python2.7", "node"]
+Runtime = Literal["python2.7", "python3", "node"]
 Status = Literal["completed", "partial", "unsupported", "error"]
 CaseStatus = Literal["captured", "nondeterministic", "unsupported", "timeout", "error", "not_run"]
 
@@ -143,3 +144,8 @@ def source_hash(source: str) -> str:
 
 def valid_source_hash(source: str, expected: str) -> bool:
     return bool(re.fullmatch("[0-9a-f]{64}", expected)) and source_hash(source) == expected
+
+
+def case_identifier(source_sha256: str, runtime: str, seed: int, function: str, inputs_key: str) -> str:
+    key = json.dumps([source_sha256, runtime, seed, function, inputs_key], ensure_ascii=False, separators=(",", ":"))
+    return sha256(key.encode()).hexdigest()

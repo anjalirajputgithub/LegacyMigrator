@@ -55,6 +55,31 @@ def _connect() -> sqlite3.Connection:
                 llm_input_requests INTEGER NOT NULL,
                 duration_s REAL NOT NULL
             )""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS differential_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                verification_attempts INTEGER NOT NULL,
+                cases_generated INTEGER NOT NULL,
+                eligible_cases INTEGER NOT NULL,
+                matched_cases INTEGER NOT NULL,
+                mismatched_cases INTEGER NOT NULL,
+                held_out_planned INTEGER NOT NULL,
+                held_out_matched INTEGER NOT NULL,
+                held_out_failures INTEGER NOT NULL,
+                evaluable INTEGER NOT NULL,
+                regressions_detected INTEGER NOT NULL,
+                repair_success INTEGER NOT NULL,
+                repair_failure INTEGER NOT NULL,
+                repair_attempts INTEGER NOT NULL,
+                first_candidate_pass INTEGER,
+                verification_duration_s REAL NOT NULL,
+                migration_duration_s REAL,
+                llm_calls INTEGER NOT NULL,
+                infrastructure_errors INTEGER NOT NULL,
+                unsupported_cases INTEGER NOT NULL,
+                skipped_cases INTEGER NOT NULL
+            )""")
             existing = {row[1] for row in conn.execute("PRAGMA table_info(migrations)")}
             for name, column_type in OUTCOME_COLUMNS.items():
                 if name not in existing:
@@ -146,13 +171,72 @@ def _characterization_stats(conn):
     """).fetchone())
 
 
+def record_differential(report, kind, generated, *, history=(), migration_duration_s=None,
+                        llm_calls=0, decision=None, repair_count=0):
+    attempts = [attempt for attempt in history if attempt.differential_status is not None]
+    standalone = kind == "standalone"
+    attempted_first = next((attempt for attempt in attempts if attempt.attempt == 1), None)
+    first = (report.status == "equivalent_on_tested_inputs" if standalone else
+             attempted_first.differential_status == "equivalent_on_tested_inputs" if attempted_first else None)
+    tried_repair = any(attempt.repair_trigger == "differential" for attempt in history)
+    success = tried_repair and report.status == "equivalent_on_tested_inputs" and decision == "completed"
+    regression = bool(report.mismatched_cases or any(a.mismatched_cases for a in attempts))
+    evaluable = bool(report.matched_cases or report.mismatched_cases or
+                     any(a.matched_cases or a.mismatched_cases for a in attempts))
+    with closing(_connect()) as conn, conn:
+        conn.execute("""INSERT INTO differential_sessions (
+            created_at, kind, verification_attempts, cases_generated, eligible_cases, matched_cases,
+            mismatched_cases, held_out_planned, held_out_matched, held_out_failures, evaluable,
+            regressions_detected, repair_success, repair_failure, repair_attempts, first_candidate_pass,
+            verification_duration_s, migration_duration_s, llm_calls, infrastructure_errors, unsupported_cases, skipped_cases
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+            datetime.now(timezone.utc).isoformat(), kind, 1 if standalone else len(attempts), generated,
+            report.eligible_cases, report.matched_cases, report.mismatched_cases, report.holdout.planned,
+            report.holdout.matched, int(report.holdout.status == "failed" or any(a.holdout_status == "failed" for a in attempts)),
+            int(evaluable), int(regression), int(success), int(tried_repair and not success), repair_count, first,
+            report.duration_s if standalone else sum(a.differential_duration_s for a in attempts),
+            migration_duration_s, llm_calls, report.infrastructure_errors if standalone else sum(a.infrastructure_errors for a in attempts),
+            report.unsupported_cases, report.skipped_cases,
+        ))
+
+
+def _differential_stats(conn):
+    result = {}
+    for kind in ("standalone", "migration"):
+        row = dict(conn.execute("""
+            SELECT COUNT(*) AS sessions, SUM(verification_attempts) AS verification_attempts,
+                   SUM(cases_generated) AS generated_cases, SUM(eligible_cases) AS eligible_cases,
+                   SUM(matched_cases) AS matched_cases, SUM(mismatched_cases) AS mismatched_cases,
+                   SUM(held_out_planned) AS held_out_planned, SUM(held_out_matched) AS held_out_matched,
+                   SUM(held_out_failures) AS held_out_failures, SUM(evaluable) AS evaluable_sessions,
+                   SUM(regressions_detected) AS regressions_detected, SUM(repair_success) AS successful_repairs,
+                   SUM(repair_failure) AS failed_repairs, AVG(repair_attempts) AS average_repair_attempts,
+                   AVG(first_candidate_pass) AS first_attempt_pass_rate,
+                   AVG(verification_duration_s) AS average_verification_duration_s,
+                   AVG(migration_duration_s) AS average_migration_duration_s, SUM(llm_calls) AS llm_request_count,
+                   SUM(infrastructure_errors) AS infrastructure_errors, SUM(unsupported_cases) AS unsupported_cases,
+                   SUM(skipped_cases) AS skipped_cases
+            FROM differential_sessions WHERE kind = ?
+        """, (kind,)).fetchone())
+        values = {key: value if value is not None or key.startswith(("average_", "first_")) else 0
+                  for key, value in row.items()}
+        values.update(
+            match_rate=_rate(values["matched_cases"], values["matched_cases"] + values["mismatched_cases"]),
+            regression_rate=_rate(values["regressions_detected"], values["evaluable_sessions"]),
+            repair_success_rate=_rate(values["successful_repairs"], values["successful_repairs"] + values["failed_repairs"]),
+        )
+        result[kind] = values
+    return result
+
+
 def summary() -> dict:
     with closing(_connect()) as conn:
         conn.row_factory = sqlite3.Row
         rows = list(conn.execute("SELECT * FROM migrations"))
         characterization = _characterization_stats(conn)
+        differential = _differential_stats(conn)
     languages = defaultdict(list)
     for row in rows:
         languages[row["language"]].append(row)
     return {**_stats(rows), "by_language": {name: _stats(group) for name, group in sorted(languages.items())},
-            "characterization": characterization}
+            "characterization": characterization, "differential": differential}

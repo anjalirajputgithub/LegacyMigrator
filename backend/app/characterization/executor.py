@@ -18,7 +18,7 @@ MARKER = "LM_CHARACTERIZATION_V1 "
 
 @dataclass(frozen=True)
 class Capture:
-    status: Literal["observed", "unsupported", "timeout", "error", "infrastructure_error"]
+    status: Literal["observed", "unsupported", "timeout", "error", "infrastructure_error", "missing_entrypoint", "exited"]
     observation: Observation | None = None
     exit_code: int | None = None
     duration_s: float = 0
@@ -33,7 +33,7 @@ def runtime_info(language: str) -> RuntimeInfo:
 
 @lru_cache(maxsize=2)
 def _harness(runtime: str) -> str:
-    filename = "python27.py" if runtime == "python2.7" else "node.cjs"
+    filename = "node.cjs" if runtime == "node" else "python27.py"
     return (Path(__file__).with_name("harnesses") / filename).read_text(encoding="utf-8")
 
 
@@ -47,7 +47,11 @@ def _tag(value, depth=0):
         return
     if kind == "int" and isinstance(payload, str) and re.fullmatch(r"-?\d{1,1234}", payload):
         return
-    if kind in ("string", "float", "number") and isinstance(payload, str):
+    if kind == "string" and isinstance(payload, str):
+        return
+    if kind in ("float", "number") and isinstance(payload, str) and re.fullmatch(
+        r"-?(?:\d{1,24}(?:\.\d{1,24})?(?:[eE][+-]?\d{1,3})?|inf(?:inity)?|nan)", payload, re.IGNORECASE,
+    ):
         return
     if kind == "bytes" and isinstance(payload, str):
         base64.b64decode(payload, validate=True)
@@ -58,6 +62,7 @@ def _tag(value, depth=0):
                 _tag(item, depth + 1)
             return
         if kind in ("object", "dict"):
+            keys = set()
             for pair in payload:
                 if type(pair) is not list or len(pair) != 2:
                     raise ValueError("Invalid mapping entry")
@@ -65,6 +70,10 @@ def _tag(value, depth=0):
                     _tag(pair[0], depth + 1)
                 elif type(pair[0]) is not str:
                     raise ValueError("Invalid object name")
+                key = json.dumps(pair[0], sort_keys=True)
+                if key in keys:
+                    raise ValueError("Duplicate mapping key")
+                keys.add(key)
                 _tag(pair[1], depth + 1)
             return
     raise ValueError("Invalid typed value")
@@ -79,12 +88,22 @@ def _parse(output: str) -> tuple[str, Observation | None, str | None]:
     if type(payload) is not dict:
         raise ValueError("Invalid runner response")
     status = payload.get("status")
-    if (status in ("error", "unsupported", "infrastructure_error")
+    if status == "exited" and set(payload) == {"status", "exit_code"} and type(payload["exit_code"]) is int:
+        if not 0 <= payload["exit_code"] <= 255:
+            raise ValueError("Exit status is out of range")
+        return status, None, str(payload["exit_code"])
+    if (status in ("error", "unsupported", "infrastructure_error", "missing_entrypoint")
             and set(payload) == {"status", "detail"} and isinstance(payload["detail"], str)):
         return status, None, safe_diagnostic(payload["detail"], 240)
     if status != "observed" or set(payload) != {"status", "observation"}:
         raise ValueError("Invalid runner result status")
-    raw = payload["observation"]
+    return status, validate_observation(payload["observation"]), None
+
+
+def validate_observation(raw) -> Observation:
+    encoded = json.dumps(raw, ensure_ascii=False, allow_nan=False)
+    if len(encoded.encode("utf-8")) > 18_000:
+        raise ValueError("Observation is too large")
     observation = Observation.model_validate(raw, strict=True)
     if observation.kind == "returned":
         if observation.result is None or observation.exception is not None:
@@ -94,7 +113,7 @@ def _parse(output: str) -> tuple[str, Observation | None, str | None]:
         raise ValueError("Missing exception")
     if observation.stdout_encoding == "base64":
         base64.b64decode(observation.stdout, validate=True)
-    return status, observation, None
+    return observation
 
 
 class DockerExecutor:
@@ -122,4 +141,12 @@ class DockerExecutor:
             status, observation, detail = _parse(raw.output)
         except (ValueError, RecursionError):
             return Capture("error", detail="Original execution produced an invalid observation.", **common)
+        if status == "exited":
+            return Capture(status, exit_code=int(detail), duration_s=raw.duration_s)
         return Capture(status, observation, detail=detail, **common)
+
+
+def candidate_runtime(language: str) -> RuntimeInfo:
+    if language == "python":
+        return RuntimeInfo(id="python3", image=IMAGES["python"], enabled=True)
+    return runtime_info(language)

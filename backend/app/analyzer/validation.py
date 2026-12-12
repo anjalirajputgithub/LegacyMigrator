@@ -1,7 +1,7 @@
 """Syntax checks compile or parse source without executing it."""
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 import re
 import subprocess
@@ -54,6 +54,7 @@ class Validation:
     introduced: list[dict]
     syntax_valid: bool | None
     syntax_errors: list[str]
+    resolved: list[dict] = field(default_factory=list)
 
 
 def migration_findings(source: str, language: str) -> list[dict]:
@@ -75,7 +76,14 @@ def compare_findings(before: list[dict], after: list[dict], syntax_errors: list[
             remaining.append(finding)
         else:
             introduced.append(finding)
+    resolved = []
+    if syntax_valid:
+        for finding in before:
+            identity = key(finding)
+            if unmatched[identity]:
+                resolved.append(finding)
+                unmatched[identity] -= 1
     return Validation(
-        len(before), len(after), sum(unmatched.values()) if syntax_valid else 0,
-        remaining, introduced, syntax_valid, syntax_errors,
+        len(before), len(after), len(resolved),
+        remaining, introduced, syntax_valid, syntax_errors, resolved,
     )

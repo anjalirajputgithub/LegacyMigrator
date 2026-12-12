@@ -1,0 +1,35 @@
+{
+  "case_id": "b135757b17f469d482acfad391261b025c9851357747d9e1a89e5a40c933fb39",
+  "function": "f",
+  "arguments": [
+    5
+  ],
+  "expected": {
+    "kind": "returned",
+    "result": {
+      "type": "int",
+      "value": "2"
+    },
+    "exception": null,
+    "stdout": "",
+    "stdout_encoding": "utf-8"
+  },
+  "actual": {
+    "kind": "returned",
+    "result": {
+      "type": "float",
+      "value": "2.5"
+    },
+    "exception": null,
+    "stdout": "",
+    "stdout_encoding": "utf-8"
+  },
+  "original_exit_code": 0,
+  "candidate_exit_code": 0,
+  "partition": "visible",
+  "difference": {
+    "category": "return_value_and_type_mismatch",
+    "path": "$",
+    "detail": "Numeric tags differ (int → float)."
+  }
+}
