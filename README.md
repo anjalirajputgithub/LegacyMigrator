@@ -70,6 +70,7 @@ When tests are supplied, Python uses `unittest` with `from solution import ...`;
 | --- | --- |
 | `GET /health` | Check the API process |
 | `POST /analyze` | Return detected rules for `code` and `language` |
+| `POST /characterize` | Capture original Python 2 or Node-compatible legacy JavaScript behavior using generated inputs |
 | `POST /migrate` | Migrate one file. Accepts `code`, `language`, optional `repo_id` and optional `tests` |
 | `POST /index` | Replace the style index for a `repo_id` with an array of `{path, content}` files |
 | `GET /metrics` | Report migration, review, and verification outcomes |
@@ -91,6 +92,14 @@ curl -sS http://127.0.0.1:8000/migrate \\
 
 The index route accepts an empty array to clear a repository. Qdrant stages replacements in a new collection before atomically moving that repository's alias. A failed replacement keeps its previous successful index. Successful replacement hides deleted chunks. Context remains scoped by repository and capped at 5,000 characters. An interrupted write or unavailable Qdrant may leave an inactive snapshot for manual cleanup. Run a single local app process for indexing.
 
+## Phase 6 characterization
+
+Use `POST /characterize` to record observed results from the original program even when you have no unit tests. An optional `characterization` settings object on `/migrate` captures the same dataset before migration. The migration agent receives the existing source, findings, context and test inputs through the Phase 5 workflow. The captured expectations stay in a separate JSON dataset.
+
+The original code runs inside the existing Docker sandbox with a fresh container for each observation. Enable Python 2.7 explicitly with `CHARACTERIZATION_ENABLE_PYTHON2=1` and preload `python:2.7.18-slim`. Python 2 is end-of-life. JavaScript uses the configured Node image and supports standalone Node-compatible functions. Browser DOM and jQuery execution are outside the supported subset.
+
+See [the characterization guide](docs/characterization.md) for request and response examples, a Mermaid diagram, limitations, and a reproducible demo. See [the Phase 6 specification](specs/006-characterization/spec.md) for the scope.
+
 ## Metrics and tests
 
 Metrics default to `backend/data/metrics.db`. The SQLite schema is extended in place. Before switching from a revision that tracked this file, keep a copy of your database and restore it to the same path after switching. The metrics endpoint reports observed finding resolution, reviewer approval, first-attempt approval, verification, manual review, repairs, duration, and model requests. Historical rows continue to contribute to totals and stored verification status. Rates requiring fields missing from historical rows use the newer measured data. First-attempt approval uses migrations with an attempted generation as its denominator. Verification pass rate includes completed test failures and timeouts and excludes infrastructure errors and skipped tests.
@@ -103,3 +112,5 @@ python -m pytest -q -m docker -rs
 ```
 
 The offline tests use mocked inference, in-memory Qdrant, and deterministic hash embeddings. Docker-marked tests require resource controls and the configured Python sandbox image. Additional feature phases are tracked separately from [the Phase 5 spec](specs/005-migration-reliability/spec.md).
+
+To include the Python 2 characterization integration tests, explicitly enable that runtime and preload its image. On PowerShell, run `$env:CHARACTERIZATION_ENABLE_PYTHON2 = '1'` before the Docker test command. The Docker tests include a separate runtime preflight and explain when an image or resource control is unavailable.

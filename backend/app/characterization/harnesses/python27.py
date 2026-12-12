@@ -1,0 +1,129 @@
+"""Python 2.7-compatible runner. Entry point is invoked only by Docker."""
+
+import base64
+import json
+import sys
+
+try:
+    TEXT = unicode
+    INTEGERS = (int, long)
+except NameError:
+    TEXT = str
+    INTEGERS = (int,)
+
+MARKER = "LM_CHARACTERIZATION_V1 "
+LIMIT = 2048
+
+
+class Unsupported(Exception):
+    pass
+
+
+class BoundedOutput(object):
+    encoding = "utf-8"
+    softspace = 0
+
+    def __init__(self):
+        self.data = bytearray()
+        self.overflow = False
+
+    def write(self, text):
+        if isinstance(text, TEXT):
+            text = text.encode("utf-8")
+        remaining = LIMIT - len(self.data)
+        self.overflow = self.overflow or len(text) > remaining
+        self.data.extend(text[:remaining])
+
+    def flush(self):
+        pass
+
+    def result(self):
+        raw = bytes(self.data)
+        try:
+            return raw.decode("utf-8"), "utf-8"
+        except UnicodeError:
+            return base64.b64encode(raw).decode("ascii"), "base64"
+
+
+def tagged(value, depth=0):
+    if depth > 8:
+        raise Unsupported("Return value is too deeply nested or cyclic.")
+    kind = type(value)
+    if value is None:
+        return {"type": "null", "value": None}
+    if kind is bool:
+        return {"type": "bool", "value": value}
+    if kind in INTEGERS:
+        if value.bit_length() > 4096:
+            raise Unsupported("Integer return value exceeds the serialization limit.")
+        return {"type": "int", "value": str(value)}
+    if kind is float:
+        return {"type": "float", "value": repr(value)}
+    if kind is TEXT:
+        if len(value) > LIMIT:
+            raise Unsupported("Text return value exceeds the serialization limit.")
+        value.encode("utf-8")
+        return {"type": "string", "value": value}
+    if kind is bytes:
+        if len(value) > LIMIT:
+            raise Unsupported("Byte return value exceeds the serialization limit.")
+        return {"type": "bytes", "value": base64.b64encode(value).decode("ascii")}
+    if kind not in (list, tuple, dict, set, frozenset):
+        raise Unsupported("Return type is outside the supported protocol.")
+    if len(value) > 64:
+        raise Unsupported("Return collection exceeds the serialization limit.")
+    if kind is dict:
+        members = [[tagged(key, depth + 1), tagged(item, depth + 1)] for key, item in value.items()]
+        members.sort(key=lambda pair: json.dumps(pair[0], sort_keys=True))
+    else:
+        members = [tagged(item, depth + 1) for item in value]
+        if kind in (set, frozenset):
+            members.sort(key=lambda item: json.dumps(item, sort_keys=True))
+    return {"type": kind.__name__, "value": members}
+
+
+def run(request):
+    stdout, stderr = BoundedOutput(), BoundedOutput()
+    saved = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = stdout, stderr
+    try:
+        namespace = {"__name__": "__legacy_characterization__"}
+        try:
+            with open("original.py", "rb") as source:
+                eval(compile(source.read(), "original.py", "exec"), namespace)
+            function = namespace[request["function"]]
+            if not callable(function):
+                raise TypeError("Original binding is not callable.")
+        except Exception:
+            return {"status": "error", "detail": "The Python module or function could not be loaded."}
+        try:
+            value = function(*request["arguments"])
+        except Exception as error:
+            message = TEXT(error)
+            category = type(error).__name__
+            if len(message) > 1024 or len(category) > 100:
+                raise Unsupported("Exception exceeds the serialization limit.")
+            message.encode("utf-8")
+            observation = {"kind": "raised", "exception": {"category": category, "message": message}}
+        else:
+            observation = {"kind": "returned", "result": tagged(value)}
+        if stdout.overflow:
+            raise Unsupported("Standard output exceeds the capture limit.")
+        observation["stdout"], observation["stdout_encoding"] = stdout.result()
+        return {"status": "observed", "observation": observation}
+    except (Unsupported, UnicodeError) as error:
+        return {"status": "unsupported", "detail": str(error)[:200]}
+    finally:
+        sys.stdout, sys.stderr = saved
+
+
+if __name__ == "__main__":
+    if sys.version_info[:2] != (2, 7):
+        message = '{"status":"infrastructure_error","detail":"The configured image must run Python 2.7."}'
+    else:
+        with open("request.json", "r") as request_file:
+            request = json.load(request_file)
+        message = json.dumps(run(request), ensure_ascii=True, separators=(",", ":"))
+    if len(message) > 14000:
+        message = '{"status":"unsupported","detail":"Serialized observation exceeds the capture limit."}'
+    sys.stdout.write(MARKER + message + "\n")

@@ -40,6 +40,21 @@ def _connect() -> sqlite3.Connection:
                 tests_run INTEGER,
                 tests_failed INTEGER,
                 duration_s REAL)""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS characterization_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                language TEXT NOT NULL,
+                status TEXT NOT NULL,
+                functions_discovered INTEGER NOT NULL,
+                supported_functions INTEGER NOT NULL,
+                unsupported_functions INTEGER NOT NULL,
+                generated_cases INTEGER NOT NULL,
+                captured_cases INTEGER NOT NULL,
+                nondeterministic_cases INTEGER NOT NULL,
+                execution_errors INTEGER NOT NULL,
+                llm_input_requests INTEGER NOT NULL,
+                duration_s REAL NOT NULL
+            )""")
             existing = {row[1] for row in conn.execute("PRAGMA table_info(migrations)")}
             for name, column_type in OUTCOME_COLUMNS.items():
                 if name not in existing:
@@ -101,11 +116,43 @@ def _stats(rows):
     }
 
 
+def record_characterization(dataset):
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            """INSERT INTO characterization_attempts (
+                created_at, language, status, functions_discovered, supported_functions, unsupported_functions,
+                generated_cases, captured_cases, nondeterministic_cases, execution_errors, llm_input_requests,
+                duration_s
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (datetime.now(timezone.utc).isoformat(), dataset.language, dataset.status,
+             len(dataset.functions), dataset.supported_functions, len(dataset.unsupported_functions),
+             dataset.generated_cases, dataset.captured_cases, dataset.nondeterministic_cases,
+             dataset.execution_errors, dataset.llm_input_requests, dataset.duration_s),
+        )
+
+
+def _characterization_stats(conn):
+    return dict(conn.execute("""
+        SELECT COUNT(*) as attempts, COALESCE(SUM(functions_discovered), 0) as functions_discovered,
+               COALESCE(SUM(supported_functions), 0) as supported_functions,
+               COALESCE(SUM(unsupported_functions), 0) as unsupported_functions,
+               COALESCE(SUM(generated_cases), 0) as generated_cases,
+               COALESCE(SUM(captured_cases), 0) as captured_cases,
+               COALESCE(SUM(nondeterministic_cases), 0) as nondeterministic_cases,
+               COALESCE(SUM(execution_errors), 0) as execution_errors,
+               COALESCE(SUM(llm_input_requests), 0) as llm_input_requests,
+               ROUND(AVG(duration_s), 4) as average_duration_s
+        FROM characterization_attempts
+    """).fetchone())
+
+
 def summary() -> dict:
     with closing(_connect()) as conn:
         conn.row_factory = sqlite3.Row
         rows = list(conn.execute("SELECT * FROM migrations"))
+        characterization = _characterization_stats(conn)
     languages = defaultdict(list)
     for row in rows:
         languages[row["language"]].append(row)
-    return {**_stats(rows), "by_language": {name: _stats(group) for name, group in sorted(languages.items())}}
+    return {**_stats(rows), "by_language": {name: _stats(group) for name, group in sorted(languages.items())},
+            "characterization": characterization}

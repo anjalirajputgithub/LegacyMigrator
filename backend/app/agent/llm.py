@@ -14,7 +14,7 @@ load_dotenv()
 DEFAULT_MODEL = os.environ.get("MIGRATION_AGENT_MODEL", "llama-3.3-70b-versatile")
 
 
-def get_llm(temperature: float = 0.0):
+def get_llm(temperature: float = 0.0, *, timeout: float = 30):
     """Returns a chat model client. temperature=0 by default -- for code
     migration you want deterministic, consistent output, not creativity.
 
@@ -22,7 +22,7 @@ def get_llm(temperature: float = 0.0):
     """
     return ChatGroq(
         model=os.environ.get("MIGRATION_AGENT_MODEL", DEFAULT_MODEL),
-        timeout=30,
+        timeout=timeout,
         max_retries=0,
         temperature=temperature,
         api_key=os.environ.get("GROQ_API_KEY"),

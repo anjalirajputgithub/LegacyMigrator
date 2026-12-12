@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "dataset_id": "c2622b19731a4e5d9175caf89c46a224",
+  "status": "error",
+  "language": "javascript",
+  "runtime": {
+    "id": "node",
+    "image": "node:20-slim",
+    "enabled": true
+  },
+  "source_sha256": "754a1dc177c3bd0a681fbcc670300404c35450fcba1cd70464f2bfa812841634",
+  "options": {
+    "max_functions": 8,
+    "max_cases_per_function": 6,
+    "max_total_cases": 12,
+    "max_input_bytes": 2048,
+    "max_duration_s": 60.0,
+    "repeats": 2,
+    "seed": 42,
+    "llm_assisted": false
+  },
+  "functions": [
+    {
+      "name": "passes",
+      "parameters": [
+        {
+          "name": "score",
+          "default": null,
+          "hints": [
+            "number"
+          ]
+        }
+      ],
+      "parameter_count": 1,
+      "start_line": 1,
+      "end_line": 4,
+      "conditions": [
+        "(score >= 50)"
+      ],
+      "boundaries": [
+        {
+          "parameter": "score",
+          "operator": ">=",
+          "threshold": 50
+        }
+      ],
+      "literals": [
+        50,
+        true,
+        false
+      ],
+      "dependencies": [],
+      "external_state": [],
+      "nondeterminism_risks": [],
+      "supported": true,
+      "unsupported_reasons": []
+    }
+  ],
+  "unsupported_functions": [],
+  "discovery_truncated": false,
+  "supported_functions": 1,
+  "generated_cases": 6,
+  "captured_cases": 0,
+  "nondeterministic_cases": 0,
+  "execution_errors": 1,
+  "llm_input_requests": 0,
+  "duration_s": 0.304,
+  "coverage": "unavailable",
+  "issues": [
+    "Docker resource controls are unavailable. Enable memory, swap, CPU and PID limits."
+  ],
+  "cases": [
+    {
+      "id": "866a03b4308b8a572d2d3c4973aba544f0a63b2147890e5cdb7ded52c48d8205",
+      "function": "passes",
+      "arguments": [
+        3
+      ],
+      "strategy": "baseline",
+      "seed": 42,
+      "source_sha256": "754a1dc177c3bd0a681fbcc670300404c35450fcba1cd70464f2bfa812841634",
+      "runtime": "node",
+      "status": "error",
+      "expected": null,
+      "exit_code": null,
+      "executions": 1,
+      "duration_s": 0.3025,
+      "detail": "Docker resource controls are unavailable. Enable memory, swap, CPU and PID limits."
+    },
+    {
+      "id": "70d114bb04057d62b1cfe6d874fa4e715ce002c6fa4c7e5906904440af1fe809",
+      "function": "passes",
+      "arguments": [
+        49
+      ],
+      "strategy": "boundary",
+      "seed": 42,
+      "source_sha256": "754a1dc177c3bd0a681fbcc670300404c35450fcba1cd70464f2bfa812841634",
+      "runtime": "node",
+      "status": "not_run",
+      "expected": null,
+      "exit_code": null,
+      "executions": 0,
+      "duration_s": 0.0,
+      "detail": "Remaining inputs were skipped because the sandbox runtime could not start."
+    },
+    {
+      "id": "e5e259fed44cd4a6d87b625a2dd9d10462a3f9be841f64abbb410d48809a4dc2",
+      "function": "passes",
+      "arguments": [
+        50
+      ],
+      "strategy": "boundary",
+      "seed": 42,
+      "source_sha256": "754a1dc177c3bd0a681fbcc670300404c35450fcba1cd70464f2bfa812841634",
+      "runtime": "node",
+      "status": "not_run",
+      "expected": null,
+      "exit_code": null,
+      "executions": 0,
+      "duration_s": 0.0,
+      "detail": "Remaining inputs were skipped because the sandbox runtime could not start."
+    },
+    {
+      "id": "148405064efebbda1d8ab4c5cb746d0757f9e7795d85e5963e868a9e54b3fdc3",
+      "function": "passes",
+      "arguments": [
+        51
+      ],
+      "strategy": "boundary",
+      "seed": 42,
+      "source_sha256": "754a1dc177c3bd0a681fbcc670300404c35450fcba1cd70464f2bfa812841634",
+      "runtime": "node",
+      "status": "not_run",
+      "expected": null,
+      "exit_code": null,
+      "executions": 0,
+      "duration_s": 0.0,
+      "detail": "Remaining inputs were skipped because the sandbox runtime could not start."
+    },
+    {
+      "id": "4335e254510d6c15119ab9a38f7187873b3feb7727840b966eb84f8873161751",
+      "function": "passes",
+      "arguments": [],
+      "strategy": "omitted",
+      "seed": 42,
+      "source_sha256": "754a1dc177c3bd0a681fbcc670300404c35450fcba1cd70464f2bfa812841634",
+      "runtime": "node",
+      "status": "not_run",
+      "expected": null,
+      "exit_code": null,
+      "executions": 0,
+      "duration_s": 0.0,
+      "detail": "Remaining inputs were skipped because the sandbox runtime could not start."
+    },
+    {
+      "id": "4468ff1db592ffb211d59ec60c86342cd741ed7739a3c0bdc9335d43e9d679fb",
+      "function": "passes",
+      "arguments": [
+        0
+      ],
+      "strategy": "variation",
+      "seed": 42,
+      "source_sha256": "754a1dc177c3bd0a681fbcc670300404c35450fcba1cd70464f2bfa812841634",
+      "runtime": "node",
+      "status": "not_run",
+      "expected": null,
+      "exit_code": null,
+      "executions": 0,
+      "duration_s": 0.0,
+      "detail": "Remaining inputs were skipped because the sandbox runtime could not start."
+    }
+  ]
+}

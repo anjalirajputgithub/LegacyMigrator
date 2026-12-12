@@ -1,0 +1,6 @@
+{
+  "language": "javascript",
+  "code": "function passes(score) {\n    if (score >= 50) return true;\n    return false;\n}\n",
+  "max_cases_per_function": 6,
+  "seed": 42
+}
