@@ -13,7 +13,7 @@
 #     message: "Use of 'var' -- migrate to let/const"
 #     severity: warning
 #     query: |
-#       (variable_declaration "var") @match
+#       (variable_declaration "var" (variable_declarator) @match)
 
 #   - id: jquery-call
 #     message: "jQuery '$(...)' call -- candidate for React/DOM migration"
@@ -80,7 +80,7 @@ javascript:
     message: "Use of 'var' -- migrate to let/const"
     severity: warning
     query: |
-      (variable_declaration "var") @match
+      (variable_declaration "var" (variable_declarator) @match)
 
   - id: jquery-call
     message: "jQuery '$(...)' call -- candidate for React/DOM migration"
@@ -144,3 +144,15 @@ python:
     severity: warning
     query: |
       (ERROR) @match
+
+  - id: py2-print-statement
+    message: "Python 2 print statement -- migrate to the print() function"
+    severity: error
+    query: |
+      (print_statement) @match
+
+  - id: py2-exec-statement
+    message: "Python 2 exec statement -- migrate to the exec() function"
+    severity: error
+    query: |
+      (exec_statement) @match

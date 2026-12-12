@@ -1,52 +1,72 @@
-"""
-Records every migration in a small SQLite file and computes the headline
-numbers. stdlib only, no server. (Postgres replaces this later.)
+"""SQLite history and rates derived from recorded migration outcomes."""
 
-Definitions, so the numbers can be defended in an interview:
-  verification_pass_rate = verified / (verified + failed + timeout)
-      Only migrations that had tests AND ran in a working sandbox count.
-      'skipped' (no tests) and 'error' (sandbox broke) are left out,
-      because neither says anything about the migration's quality.
-  first_attempt_approval_rate = migrations where the critic approved on the
-      first try / all migrations. (revisions == 1 means exactly that.)
-"""
-
-import os
-import sqlite3
+from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime, timezone
+import os
 from pathlib import Path
+import sqlite3
 
 DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "metrics.db"
 RATED = ("verified", "failed", "timeout")
+OUTCOME_COLUMNS = {
+    "findings_before": "INTEGER",
+    "findings_after": "INTEGER",
+    "migration_status": "TEXT",
+    "reviewer_verdict": "TEXT",
+    "first_attempt_verdict": "TEXT",
+    "attempts": "INTEGER",
+    "repairs": "INTEGER",
+    "migration_duration_s": "REAL",
+    "llm_request_count": "INTEGER",
+}
 
 
 def _connect() -> sqlite3.Connection:
     path = Path(os.environ.get("METRICS_DB") or DEFAULT_DB)
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
-    conn.execute("""CREATE TABLE IF NOT EXISTS migrations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        created_at TEXT NOT NULL,
-        language TEXT NOT NULL,
-        repo_id TEXT,
-        findings_fixed INTEGER NOT NULL,
-        revisions INTEGER NOT NULL,
-        status TEXT NOT NULL,
-        tests_run INTEGER,
-        tests_failed INTEGER,
-        duration_s REAL)""")
+    conn = sqlite3.connect(path, timeout=5)
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("""CREATE TABLE IF NOT EXISTS migrations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at TEXT NOT NULL,
+                language TEXT NOT NULL,
+                repo_id TEXT,
+                findings_fixed INTEGER NOT NULL,
+                revisions INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                tests_run INTEGER,
+                tests_failed INTEGER,
+                duration_s REAL)""")
+            existing = {row[1] for row in conn.execute("PRAGMA table_info(migrations)")}
+            for name, column_type in OUTCOME_COLUMNS.items():
+                if name not in existing:
+                    conn.execute(f"ALTER TABLE migrations ADD COLUMN {name} {column_type}")
+    except Exception:
+        conn.close()
+        raise
     return conn
 
 
-def record_migration(language, repo_id, findings_fixed, revisions, status,
-                     tests_run=None, tests_failed=None, duration_s=None):
+def record_migration(language, repo_id, findings_fixed, revisions, status, tests_run=None,
+                     tests_failed=None, duration_s=None, *, findings_before=None,
+                     findings_after=None, migration_status=None, reviewer_verdict=None,
+                     first_attempt_verdict=None, attempts=None, repairs=None,
+                     migration_duration_s=None, llm_request_count=None):
     with closing(_connect()) as conn, conn:
         conn.execute(
-            "INSERT INTO migrations (created_at, language, repo_id, findings_fixed, revisions,"
-            " status, tests_run, tests_failed, duration_s) VALUES (?,?,?,?,?,?,?,?,?)",
-            (datetime.now(timezone.utc).isoformat(), language, repo_id, findings_fixed,
-             revisions, status, tests_run, tests_failed, duration_s))
+            """INSERT INTO migrations (
+                created_at, language, repo_id, findings_fixed, revisions, status, tests_run, tests_failed,
+                duration_s, findings_before, findings_after, migration_status, reviewer_verdict,
+                first_attempt_verdict, attempts, repairs, migration_duration_s, llm_request_count
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (datetime.now(timezone.utc).isoformat(), language, repo_id, findings_fixed, revisions, status,
+             tests_run, tests_failed, duration_s, findings_before, findings_after, migration_status,
+             reviewer_verdict, first_attempt_verdict, attempts, repairs, migration_duration_s,
+             llm_request_count),
+        )
 
 
 def _rate(num, den):
@@ -54,25 +74,38 @@ def _rate(num, den):
 
 
 def _stats(rows):
-    by_status = {}
-    for r in rows:
-        by_status[r["status"]] = by_status.get(r["status"], 0) + 1
-    rated = sum(by_status.get(s, 0) for s in RATED)
+    statuses = Counter(row["status"] for row in rows)
+    outcomes = Counter(row["migration_status"] for row in rows if row["migration_status"] is not None)
+    reviews = [row["reviewer_verdict"] for row in rows if row["reviewer_verdict"] is not None]
+    attempts = [row for row in rows if (row["attempts"] or 0) > 0]
+    finding_rows = [row for row in rows if row["findings_before"] is not None]
+    initial = sum(row["findings_before"] for row in finding_rows)
+    fixed = sum(row["findings_fixed"] for row in finding_rows)
+    durations = [row["migration_duration_s"] for row in rows if row["migration_duration_s"] is not None]
     return {
         "total_migrations": len(rows),
-        "by_status": by_status,
-        "verification_pass_rate": _rate(by_status.get("verified", 0), rated),
-        "first_attempt_approval_rate": _rate(sum(1 for r in rows if r["revisions"] == 1), len(rows)),
+        "by_status": dict(statuses),
+        "by_migration_status": dict(outcomes),
+        "findings_before": initial,
+        "findings_after": sum(row["findings_after"] or 0 for row in finding_rows),
+        "findings_fixed": fixed,
+        "findings_remaining": initial - fixed,
+        "issue_resolution_rate": _rate(fixed, initial),
+        "reviewer_approval_rate": _rate(reviews.count("approve"), len(reviews)),
+        "first_attempt_approval_rate": _rate(sum(row["first_attempt_verdict"] == "approve" for row in attempts), len(attempts)),
+        "verification_pass_rate": _rate(statuses["verified"], sum(statuses[status] for status in RATED)),
+        "manual_review_rate": _rate(outcomes["needs_review"], sum(outcomes.values())),
+        "repair_attempts": sum(row["repairs"] or 0 for row in rows),
+        "llm_request_count": sum(row["llm_request_count"] or 0 for row in rows),
+        "average_migration_duration_s": _rate(sum(durations), len(durations)),
     }
 
 
 def summary() -> dict:
     with closing(_connect()) as conn:
         conn.row_factory = sqlite3.Row
-        rows = [dict(r) for r in conn.execute("SELECT language, revisions, status FROM migrations")]
-    out = _stats(rows)
-    out["by_language"] = {
-        lang: _stats([r for r in rows if r["language"] == lang])
-        for lang in sorted({r["language"] for r in rows})
-    }
-    return out
+        rows = list(conn.execute("SELECT * FROM migrations"))
+    languages = defaultdict(list)
+    for row in rows:
+        languages[row["language"]].append(row)
+    return {**_stats(rows), "by_language": {name: _stats(group) for name, group in sorted(languages.items())}}

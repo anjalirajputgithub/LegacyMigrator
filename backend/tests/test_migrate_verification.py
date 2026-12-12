@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routes import migrate, metrics as metrics_route
 from app.sandbox.docker_runner import RunResult
+from unittest.mock import Mock
 
 FINDING = {"line": 1, "rule_id": "legacy-var", "severity": "warning", "message": "use let", "snippet": "var x"}
 
@@ -27,9 +28,11 @@ class FakeSandbox:
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("METRICS_DB", str(tmp_path / "m.db"))
-    monkeypatch.setattr(migrate, "analyze_code", lambda src, lang: [FINDING])
-    monkeypatch.setattr(migrate, "run_migration", lambda *a, **k: {
-        "final_code": "let x = 1;", "explanation": "ok", "revisions": 1})
+    llm = Mock()
+    llm.invoke.return_value = Mock(content="let x = 1;")
+    llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="ok")
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda: llm)
+    monkeypatch.setenv("MIGRATION_MAX_ATTEMPTS", "1")
 
     app = FastAPI()
     app.include_router(migrate.router)
@@ -93,11 +96,9 @@ def test_sandbox_crash_still_returns_the_migration(env):
 
 
 def test_clean_code_is_not_verified_or_recorded(env):
-    client, use_sandbox, monkeypatch = env
+    client, use_sandbox, _ = env
     sb = use_sandbox(FakeSandbox())
-    monkeypatch.setattr(migrate, "analyze_code", lambda src, lang: [])
-
-    data = client.post("/migrate", json=BODY).json()
+    data = client.post("/migrate", json={**BODY, "code": "let x = 1;"}).json()
 
     assert data["verification"]["status"] == "skipped"
     assert sb.calls == []

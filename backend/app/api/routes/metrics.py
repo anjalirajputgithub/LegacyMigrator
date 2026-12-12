@@ -1,4 +1,6 @@
-from fastapi import APIRouter
+import sqlite3
+
+from fastapi import APIRouter, HTTPException
 
 from app.metrics import summary
 
@@ -6,6 +8,8 @@ router = APIRouter()
 
 
 @router.get("/metrics")
-def metrics() -> dict:
-    """Headline numbers: verification pass rate, first-attempt approval rate, per-language breakdown."""
-    return summary()
+def metrics():
+    try:
+        return summary()
+    except (OSError, sqlite3.Error):
+        raise HTTPException(503, "Migration metrics are temporarily unavailable.") from None

@@ -1,12 +1,18 @@
-from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi_offline import FastAPIOffline
+
+from app.api.input_limits import BodyLimit, validation_error
 
 from app.api.routes import analyze, migrate, index, metrics
 
-app = FastAPI(
+app = FastAPIOffline(
     title="Legacy Migrator API",
     description="Detects legacy code patterns in JS and Python using tree-sitter.",
     version="0.1.0",
 )
+
+app.add_middleware(BodyLimit)
+app.add_exception_handler(RequestValidationError, validation_error)
 
 app.include_router(analyze.router, tags=["analysis"])
 app.include_router(migrate.router, tags=["migration"])

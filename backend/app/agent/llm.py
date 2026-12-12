@@ -7,12 +7,11 @@ constructs an LLM client directly.
 import os
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
-from langchain_google_genai import ChatGoogleGenerativeAI
 
 load_dotenv()
 
 # Configurable via env var so you're not stuck with one hardcoded model.
-DEFAULT_MODEL = os.environ.get("MIGRATION_AGENT_MODEL", "qwen/qwen3.8-27b")
+DEFAULT_MODEL = os.environ.get("MIGRATION_AGENT_MODEL", "llama-3.3-70b-versatile")
 
 
 def get_llm(temperature: float = 0.0):
@@ -22,7 +21,9 @@ def get_llm(temperature: float = 0.0):
     Requires GROQ_API_KEY to be set in .env or as an environment variable.
     """
     return ChatGroq(
-        model=DEFAULT_MODEL,
+        model=os.environ.get("MIGRATION_AGENT_MODEL", DEFAULT_MODEL),
+        timeout=30,
+        max_retries=0,
         temperature=temperature,
         api_key=os.environ.get("GROQ_API_KEY"),
     )

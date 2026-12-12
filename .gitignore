@@ -33,3 +33,11 @@ dist/
 Thumbs.db
 Desktop.ini
 
+
+# Local SQLite metrics and journal files
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

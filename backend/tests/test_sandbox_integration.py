@@ -17,19 +17,23 @@ import subprocess
 
 import pytest
 
-from app.sandbox.docker_runner import DockerSandbox, IMAGES
+from app.sandbox.docker_runner import DockerSandbox, IMAGES, docker_resource_error
 
 
 def _docker_ready() -> bool:
     try:
-        subprocess.run(["docker", "info"], capture_output=True, timeout=15, check=True)
+        if docker_resource_error():
+            return False
         subprocess.run(["docker", "image", "inspect", IMAGES["python"]], capture_output=True, timeout=15, check=True)
         return True
     except Exception:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _docker_ready(), reason="Docker not running or python image not pulled")
+pytestmark = [
+    pytest.mark.docker,
+    pytest.mark.skipif(not _docker_ready(), reason="Docker, resource controls, or the Python sandbox image are unavailable"),
+]
 
 CODE = "def add(a, b):\n    return a + b\n"
 

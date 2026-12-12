@@ -15,20 +15,25 @@ because with the network off nothing can be pip/npm-installed at runtime.
 """
 
 import io
+import math
 import os
 import re
 import subprocess
 import tarfile
+import tempfile
 import threading
 import time
 import uuid
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
+MAX_CODE_CHARS = 50_000
+MAX_TEST_CHARS = 100_000
 OUTPUT_LIMIT = 20_000  # bytes of test output kept (the END, where the summary is)
 MEMORY = "256m"
 CPUS = "0.5"
 PIDS_LIMIT = "64"
+PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY")
 TMPFS = "/tmp:rw,noexec,nosuid,size=16m"
 
 IMAGES = {
@@ -90,11 +95,14 @@ def build_script(language: str) -> str:
 
 
 def build_docker_command(language: str, container_name: str, image: str | None = None) -> list[str]:
+    proxy_names = (*PROXY_VARIABLES, *(name.lower() for name in PROXY_VARIABLES))
+    proxy_overrides = [part for name in proxy_names for part in ("-e", f"{name}=")]
     return [
         "docker", "run", "--rm", "-i",
         "--name", container_name,
         "--pull", "never",              # fail fast if the image is missing, never download mid-run
         "--network", "none",
+        "--log-driver", "none",
         "--memory", MEMORY, "--memory-swap", MEMORY,
         "--cpus", CPUS,
         "--pids-limit", PIDS_LIMIT,
@@ -105,6 +113,7 @@ def build_docker_command(language: str, container_name: str, image: str | None =
         "--user", "65534:65534",
         "-e", "PYTHONDONTWRITEBYTECODE=1",
         "-e", "HOME=/tmp",
+        *proxy_overrides,
         "-w", "/tmp",
         image or IMAGES[language],
         "sh", "-c", build_script(language),
@@ -114,20 +123,24 @@ def build_docker_command(language: str, container_name: str, image: str | None =
 def parse_counts(language: str, output: str) -> tuple[int | None, int | None]:
     """(tests_run, tests_failed) read from the runner's own summary."""
     if language == "python":
-        m = re.search(r"^Ran (\d+) tests? in", output, re.M)
-        if not m:
+        runs = list(re.finditer(r"^Ran (\d+) tests? in", output, re.M))
+        if not runs:
             return None, None
-        failed = 0
-        f = re.search(r"^FAILED \((.*)\)", output, re.M)
-        if f:
-            failed = sum(int(n) for kind, n in re.findall(r"(failures|errors)=(\d+)", f.group(1)))
-        return int(m.group(1)), failed
+        last = runs[-1]
+        count = int(last.group(1))
+        summary = re.search(r"^(?:OK|FAILED)(?: \((.*)\))?$", output[last.end():], re.M)
+        details = (summary.group(1) or "") if summary else ""
+        counts = dict(re.findall(r"(failures|errors|skipped)=(\d+)", details))
+        failed = int(counts.get("failures", 0)) + int(counts.get("errors", 0))
+        return max(0, count - int(counts.get("skipped", 0))), failed
 
-    tests = re.search(r"^# tests (\d+)", output, re.M)
-    fail = re.search(r"^# fail (\d+)", output, re.M)
-    if not tests:
+    runs = list(re.finditer(r"^# tests (\d+)$", output, re.M))
+    if not runs:
         return None, None
-    return int(tests.group(1)), int(fail.group(1)) if fail else 0
+    last = runs[-1]
+    counts = dict(re.findall(r"^# (fail|skipped|todo|cancelled) (\d+)$", output[last.end():], re.M))
+    not_executed = sum(int(counts.get(key, 0)) for key in ("skipped", "todo", "cancelled"))
+    return max(0, int(last.group(1)) - not_executed), int(counts.get("fail", 0))
 
 
 def classify(language: str, returncode: int, output: str, image: str, duration: float) -> RunResult:
@@ -138,76 +151,129 @@ def classify(language: str, returncode: int, output: str, image: str, duration: 
         return RunResult(status, out, returncode, duration_s=duration, **kw)
 
     if returncode != 0 and any(m in output for m in _DOCKER_DOWN_MARKERS):
-        return result("error", "Docker doesn't seem to be running. Start Docker Desktop and retry.\n\n" + output)
+        return result("error", "Docker doesn't seem to be running. Start Docker Desktop and retry.")
     if returncode != 0 and "No such image" in output:
-        return result("error", f"Sandbox image is missing. Run: docker pull {image}\n\n{output}")
+        return result("error", f"Sandbox image is missing. Run: docker pull {image}")
     if returncode in (125, 126, 127):
-        return result("error", f"Sandbox could not start the container (exit {returncode}).\n\n{output}")
+        return result("error", f"Sandbox could not start the container (exit {returncode}).")
 
     run, failed = parse_counts(language, output)
 
     if run == 0:
-        return result("error", "No tests were found in the test file, so nothing was verified.\n\n" + output,
+        return result("error", "No tests executed. Check for an empty or entirely skipped test suite.\n\n" + output,
                       tests_run=0, tests_failed=0)
     if returncode == 0:
         if run is None:
             return result("error", "Tests exited cleanly but the results could not be read, so nothing was verified.\n\n" + output)
+        if failed:
+            return result("error", "The runner reported inconsistent test results.", tests_run=run, tests_failed=failed)
         return result("passed", tests_run=run, tests_failed=failed)
 
     if returncode == 137:
-        output += f"\n[sandbox] Process was killed, most likely for exceeding the {MEMORY} memory limit."
+        return result("failed", output + f"\n[sandbox] Process stopped at the {MEMORY} memory limit.",
+                      tests_run=run, tests_failed=failed)
     return result("failed", output, tests_run=run, tests_failed=failed)
 
 
-# ---------- the real thing ----------
+def docker_resource_error() -> str | None:
+    try:
+        result = subprocess.run(
+            ["docker", "info", "--format", "{{.MemoryLimit}} {{.SwapLimit}} {{.CPUCfsQuota}} {{.PidsLimit}}"],
+            capture_output=True, text=True, timeout=5, check=True,
+        )
+    except FileNotFoundError:
+        return "Docker is not installed or not on PATH."
+    except (OSError, subprocess.SubprocessError):
+        return "Docker is unavailable. Start Docker Desktop or check the local daemon."
+    if result.stdout.split() != ["true"] * 4:
+        return "Docker resource controls are unavailable. Enable memory, swap, CPU and PID limits."
+    return None
+
+
+def _capture(command: list[str], payload: bytes, timeout: float) -> subprocess.CompletedProcess:
+    """Drain both streams and retain a fixed-size tail in host memory."""
+    output = bytearray()
+    with tempfile.TemporaryFile() as stdin:
+        stdin.write(payload)
+        stdin.seek(0)
+        with subprocess.Popen(command, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+            def drain():
+                while block := proc.stdout.read1(8192):
+                    output.extend(block)
+                    del output[:-OUTPUT_LIMIT]
+
+            reader = threading.Thread(target=drain)
+            reader.start()
+            try:
+                proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                raise
+            finally:
+                reader.join()
+    return subprocess.CompletedProcess(command, proc.returncode, bytes(output), b"")
+
 
 class DockerSandbox:
     def __init__(self, timeout_s: float | None = None, max_concurrent: int | None = None):
-        self.timeout_s = timeout_s or float(os.environ.get("SANDBOX_TIMEOUT_S", 20))
-        # Each container can use 256MB; this stops 40 parallel requests from
-        # starting 40 containers on your PC.
-        self._slots = threading.BoundedSemaphore(max_concurrent or int(os.environ.get("SANDBOX_MAX_CONCURRENT", 2)))
+        self.timeout_s = float(os.environ.get("SANDBOX_TIMEOUT_S", 20)) if timeout_s is None else timeout_s
+        if not math.isfinite(self.timeout_s) or not 0 < self.timeout_s <= 300:
+            raise ValueError("Sandbox timeout must be between 0 and 300 seconds.")
+        slots = int(os.environ.get("SANDBOX_MAX_CONCURRENT", 2)) if max_concurrent is None else max_concurrent
+        if not 1 <= slots <= 8:
+            raise ValueError("Sandbox concurrency must be between 1 and 8.")
+        self._slots = threading.BoundedSemaphore(slots)
 
     def run_tests(self, language: str, code: str, tests: str) -> RunResult:
         if language not in IMAGES:
-            return RunResult("error", f"Sandbox doesn't support language '{language}'.")
+            return RunResult("error", "Unsupported sandbox language.")
+        if len(code) > MAX_CODE_CHARS or len(tests) > MAX_TEST_CHARS:
+            return RunResult("error", "Code or tests exceed sandbox input limits.")
 
         name = f"legacy-sandbox-{uuid.uuid4().hex[:12]}"
         image = IMAGES[language]
         cmd = build_docker_command(language, name, image)
         payload = make_tar({CODE_FILE[language]: code, TEST_FILE[language]: tests})
 
-        with self._slots:
+        if not self._slots.acquire(timeout=self.timeout_s):
+            return RunResult("error", "Sandbox capacity is busy. Try again when another migration finishes.")
+        try:
+            error = docker_resource_error()
+            if error:
+                return RunResult("error", error)
             start = time.monotonic()
             try:
-                proc = subprocess.run(cmd, input=payload, capture_output=True, timeout=self.timeout_s)
+                proc = _capture(cmd, payload, timeout=self.timeout_s)
             except subprocess.TimeoutExpired:
-                # Killing the `docker` CLI process does NOT stop the container,
-                # so kill the container itself.
-                self._kill(name)
-                return RunResult("timeout", f"Tests did not finish within {self.timeout_s:g}s and were stopped.",
+                self._remove(name)
+                return RunResult("timeout", f"Tests exceeded the {self.timeout_s:g}s limit.",
                                  duration_s=time.monotonic() - start)
-            except FileNotFoundError:
-                return RunResult("error", "Docker is not installed or not on PATH.")
-            except OSError as e:
-                return RunResult("error", f"Could not run docker: {e}")
-
-        output = (proc.stdout + proc.stderr).decode(errors="replace")
-        return classify(language, proc.returncode, output, image, time.monotonic() - start)
+            except OSError:
+                self._remove(name)
+                return RunResult("error", "The Docker client could not launch the sandbox.")
+            if proc.returncode:
+                self._remove(name)
+            output = (proc.stdout + proc.stderr).decode(errors="replace")
+            return classify(language, proc.returncode, output, image, time.monotonic() - start)
+        finally:
+            self._slots.release()
 
     @staticmethod
-    def _kill(name: str):
+    def _remove(name: str) -> None:
         try:
-            subprocess.run(["docker", "kill", name], capture_output=True, timeout=10)
-        except Exception:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
             pass
 
 
 _default: DockerSandbox | None = None
+_default_lock = threading.Lock()
 
 
 def get_sandbox() -> DockerSandbox:
     global _default
-    if _default is None:
-        _default = DockerSandbox()
-    return _default
+    with _default_lock:
+        if _default is None:
+            _default = DockerSandbox()
+        return _default

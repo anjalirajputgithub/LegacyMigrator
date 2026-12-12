@@ -1,147 +1,105 @@
-## Legacy Migrator
+# LegacyMigrator
 
-An AI-assisted backend service that analyzes legacy JavaScript (ES5 / jQuery) and Python 2 code using **tree-sitter**, retrieves codebase style context via **RAG (Qdrant + FastEmbed)**, and migrates code to modern standards using a **LangGraph** propose-and-critique agent.
+LegacyMigrator analyzes one legacy JavaScript or Python file, proposes a modernization, and checks the candidate before returning it. It uses Tree-sitter, FastAPI, a LangGraph workflow, Groq inference, optional Qdrant style context, Docker test verification, and SQLite metrics.
 
----
+## Run locally
 
-## Current Status (Phases 1–3 Complete)
+Use Python 3.12 and Node.js 20 or newer. JavaScript candidates are checked with Node's syntax-only mode. Docker is needed for user-supplied tests. Use a Linux Docker engine or Docker Desktop configured with memory, swap, CPU, and PID controls. You can analyze code and request unverified migrations without Docker.
 
-- **Phase 1 — Static Analysis & API:** Tree-sitter AST rule engine (`backend/app/analyzer/`) + FastAPI endpoints (`/health`, `/analyze`).
-- **Phase 2 — Migration Agent:** LangGraph workflow (`retrieve` → `propose` → `critique` → `finalize`, up to `MAX_REVISIONS = 2`) powered by Groq (`ChatGroq`) + `/migrate` endpoint.
-- **Phase 3 — Codebase RAG:** Tree-sitter function/class chunking, local ONNX embeddings (`FastEmbedEmbedder` with `BAAI/bge-small-en-v1.5`), Qdrant vector store (`docker-compose.yml`), `/index` endpoint, and optional `repo_id` context retrieval in `/migrate`.
+From the repository root on macOS or Linux:
 
----
-
-## Project Structure
-
-```text
-legacy-migrator/
-├── backend/
-│   ├── app/
-│   │   ├── main.py                  # FastAPI app & router registration
-│   │   ├── agent/
-│   │   │   ├── graph.py             # LangGraph migration workflow
-│   │   │   ├── llm.py               # Groq LLM client (ChatGroq)
-│   │   │   ├── prompt.py            # Propose & critique prompt templates
-│   │   │   └── state.py             # MigrationState TypedDict
-│   │   ├── analyzer/
-│   │   │   ├── engine.py            # Tree-sitter rule engine
-│   │   │   └── rules.yaml           # Legacy pattern rules (JS & Python)
-│   │   ├── api/routes/
-│   │   │   ├── analyze.py           # POST /analyze
-│   │   │   ├── index.py             # POST /index
-│   │   │   └── migrate.py           # POST /migrate
-│   │   ├── models/
-│   │   │   └── schemas.py           # Pydantic request/response schemas
-│   │   └── rag/
-│   │       ├── chunker.py           # Tree-sitter AST code chunker
-│   │       ├── embedder.py          # FastEmbedEmbedder & HashEmbedder
-│   │       ├── retrieve.py          # index_files & retrieve_context
-│   │       └── store.py             # Qdrant CodeStore wrapper
-│   └── tests/
-│       ├── conftest.py              # Forces offline Qdrant (:memory:) & HashEmbedder
-│       ├── samples/                 # Sample legacy JS & Python 2 files
-│       ├── test_agent_graph.py
-│       ├── test_analyze_api.py
-│       └── test_rag.py
-├── docker-compose.yml               # Qdrant vector DB service
-├── requirements.txt
-└── .env                             # Local environment variables (gitignored)
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+cd backend
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
----
-
-## Setup & Running Locally
-
-### 1. Create & activate a virtual environment, then install dependencies
-
-From the project root (`d:\legacy-migrator`):
+From the repository root in PowerShell:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+Set-Location backend
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### 2. Configure `.env`
+Set `GROQ_API_KEY` in the root `.env` to generate candidates. Open [Swagger UI](http://127.0.0.1:8000/docs) to try the API. The application serves the docs assets locally. Groq receives the source and any retrieved style context. If verification fails, a bounded excerpt of sanitized test output may be sent during repair. Use trusted local inputs and remove secrets from source, tests, and indexed files before using the provider.
 
-Create a `.env` file at the project root:
+For persistent style context, run `docker compose up -d qdrant` from the root and set `QDRANT_URL=http://127.0.0.1:6333`. With the variable unset, Qdrant runs in memory and resets on restart. The default FastEmbed model downloads on first use. Set `EMBEDDER=hash` for offline testing. Reindex repositories after switching embedding models.
 
-```env
-GROQ_API_KEY=your_groq_api_key_here
-QDRANT_URL=http://localhost:6333
-EMBEDDER=fastembed
-# Optional: override default Groq model (default: qwen/qwen3.8-27b)
-# MIGRATION_AGENT_MODEL=qwen/qwen3.8-27b
+For sandbox verification, preload the configured images:
+
+```sh
+docker pull python:3.12-slim
+docker pull node:20-slim
 ```
 
-- Omit `QDRANT_URL` to fall back to in-memory Qdrant (ephemeral, wiped on restart).
-- Set `EMBEDDER=hash` for lightweight offline testing without downloading the FastEmbed model (~130 MB).
+## Migration workflow
 
-### 3. Start Qdrant (Docker Desktop)
+The workflow uses a single shared budget of three candidate attempts by default. `MIGRATION_MAX_ATTEMPTS` sets the budget from 1 to 10. Generation and repair use the same counter. An unavailable model, syntax checker, or test infrastructure ends the loop.
 
-Make sure Docker Desktop is running, then from the project root:
-
-```powershell
-docker compose up -d
+```mermaid
+flowchart TD
+    R[Retrieve optional style context] --> P[Propose candidate]
+    P -->|Candidate generated| V[Validate syntax and static findings]
+    P -->|Provider failure| F[Finalize]
+    V -->|Valid and findings resolved| C[Critique behavior]
+    V -->|Invalid syntax or unresolved findings| S[Keep best available candidate]
+    V -->|Checker unavailable| S
+    C -->|Approved| T[Verify with supplied tests]
+    C -->|Rejected or reviewer unavailable| S
+    T --> S
+    S -->|Repairable failure and attempts remain| A[Repair using candidate and diagnostics]
+    A -->|Candidate generated| V
+    A -->|Provider failure| F
+    S -->|Success, no attempts left, or infrastructure failure| F
 ```
 
-Verify Qdrant is healthy at `http://localhost:6333/healthz` (or view the dashboard at `http://localhost:6333/dashboard`).
+Python syntax is checked by compiling to a code object without executing it. JavaScript syntax is checked with `node --check`. Candidate findings are matched by rule and syntax tokens independent of line numbers. Variable declarations are matched per binding, so editing an initializer does not earn a modernization fix. Invalid syntax earns zero resolution credit. The static checks cover the configured rule set, and passing supplied tests establishes behavior only for those tests.
 
-### 4. Start the FastAPI server
+When tests are supplied, Python uses `unittest` with `from solution import ...`; JavaScript uses `node:test` with `require('./solution')`. LegacyMigrator sends the selected candidate and unchanged tests to Docker. The container runs without network access, host mounts, capabilities, or privilege escalation. It has a read-only root, a bounded scratch filesystem, resource limits, and a non-root user. Docker output is bounded and containers are removed after completion or forcibly cleaned up on failure. A runner that executes zero tests cannot verify a migration.
 
-From `backend/`:
+## API
 
-```powershell
-uvicorn app.main:app --reload
+| Method and path | Purpose |
+| --- | --- |
+| `GET /health` | Check the API process |
+| `POST /analyze` | Return detected rules for `code` and `language` |
+| `POST /migrate` | Migrate one file. Accepts `code`, `language`, optional `repo_id` and optional `tests` |
+| `POST /index` | Replace the style index for a `repo_id` with an array of `{path, content}` files |
+| `GET /metrics` | Report migration, review, and verification outcomes |
+
+Example:
+
+```sh
+curl -sS http://127.0.0.1:8000/migrate \\
+  -H 'Content-Type: application/json' \\
+  -d '{"language":"javascript","code":"var count = 1;"}'
 ```
 
-Interactive Swagger docs will be available at **`http://localhost:8000/docs`**.
+`/migrate` reports `no_changes` for clean valid source, `completed` for a validated and approved candidate whose verification passed or was skipped without supplied tests, `needs_review` when a candidate is available for inspection, and `failed` when no usable candidate is produced. Check `verified` and `verification.status` separately. The latter remains `verified`, `failed`, `timeout`, `error`, or `skipped`. Operational migration outcomes are returned as HTTP 200 with a structured failure reason. Malformed requests are rejected with a validation error.
 
----
+- `findings_before` and `findings_after` are counts. `findings_after` is null if no candidate was analyzed. `remaining_findings` lists original rules still present. `introduced_findings` lists new occurrences. `findings_fixed` counts matched original issues removed from a syntactically valid candidate.
+- `syntax_valid` is null when the checker did not evaluate the candidate. `syntax_errors` contains diagnostics. `reviewer_verdict` applies to the returned candidate, and `first_attempt_verdict` records the reviewer’s actual first-attempt verdict, if any.
+- `attempt_count`, `repair_count`, `selected_attempt`, `llm_request_count`, and `migration_duration_s` describe what the workflow did. `revisions` is retained as the candidate attempt count. A partial or rejected candidate can be returned for manual inspection. `failure_reason` explains why it requires review or why migration failed.
+- Request bodies are limited to 2 MiB, migration and analysis source to 50,000 characters, and tests to 100,000 characters.
 
-## API Endpoints
+The index route accepts an empty array to clear a repository. Qdrant stages replacements in a new collection before atomically moving that repository's alias. A failed replacement keeps its previous successful index. Successful replacement hides deleted chunks. Context remains scoped by repository and capped at 5,000 characters. An interrupted write or unavailable Qdrant may leave an inactive snapshot for manual cleanup. Run a single local app process for indexing.
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/health` | Health check (`{"status": "ok"}`) |
-| `POST` | `/analyze` | Detect legacy JS/Python patterns via tree-sitter |
-| `POST` | `/index` | Chunk, embed, and store repository files in Qdrant under a `repo_id` |
-| `POST` | `/migrate` | Analyze code and run the LangGraph agent (optionally using `repo_id` RAG context) |
+## Metrics and tests
 
-### Quick Example Flow (PowerShell)
+Metrics default to `backend/data/metrics.db`. The SQLite schema is extended in place. Before switching from a revision that tracked this file, keep a copy of your database and restore it to the same path after switching. The metrics endpoint reports observed finding resolution, reviewer approval, first-attempt approval, verification, manual review, repairs, duration, and model requests. Historical rows continue to contribute to totals and stored verification status. Rates requiring fields missing from historical rows use the newer measured data. First-attempt approval uses migrations with an attempted generation as its denominator. Verification pass rate includes completed test failures and timeouts and excludes infrastructure errors and skipped tests.
 
-```powershell
-# 1. Analyze legacy code
-Invoke-RestMethod -Method Post -Uri http://localhost:8000/analyze `
-  -ContentType "application/json" `
-  -Body '{"code":"var x = 1;","language":"javascript"}'
+From `backend/`, with the virtual environment active:
 
-# 2. Index codebase style/context for RAG
-Invoke-RestMethod -Method Post -Uri http://localhost:8000/index `
-  -ContentType "application/json" `
-  -Body '{"repo_id":"demo","files":[{"path":"style.js","content":"const userName = \"alice\";\nfunction greet(name) { return name; }"}]}'
-
-# 3. Migrate code using the indexed repo context
-Invoke-RestMethod -Method Post -Uri http://localhost:8000/migrate `
-  -ContentType "application/json" `
-  -Body '{"code":"var x = 1;","language":"javascript","repo_id":"demo"}'
+```sh
+python -m pytest -q -m "not docker"
+python -m pytest -q -m docker -rs
 ```
 
----
-
-## Running Tests
-
-Tests run completely offline (no Docker, no model downloads, no API key needed) thanks to [conftest.py](backend/tests/conftest.py), which configures in-memory Qdrant and `HashEmbedder`:
-
-```powershell
-cd backend
-python -m pytest -v
-```
-
----
-
-## Roadmap
-
-- **Phase 4 — Sandboxing:** Isolated Docker execution to verify migrated code behavior (`docker` dependency).
-- **Phase 5 — Async Jobs:** Background migration queue for large repositories (`redis`, `rq` dependencies).
+The offline tests use mocked inference, in-memory Qdrant, and deterministic hash embeddings. Docker-marked tests require resource controls and the configured Python sandbox image. Additional feature phases are tracked separately from [the Phase 5 spec](specs/005-migration-reliability/spec.md).

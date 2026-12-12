@@ -5,12 +5,24 @@ automatic docs at /docs -- you get both for free just by declaring types
 here.
 """
 
-from typing import Literal
-from pydantic import BaseModel, Field
+from typing import Annotated, Literal
+
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def _utf8_text(value: str) -> str:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("Text must contain valid Unicode.") from None
+    return value
+
+
+Utf8Text = Annotated[str, AfterValidator(_utf8_text)]
 
 
 class AnalyzeRequest(BaseModel):
-    code: str = Field(..., description="The source code to analyze", min_length=1)
+    code: Utf8Text = Field(..., description="The source code to analyze", min_length=1, max_length=50_000)
     language: Literal["python", "javascript"] = Field(
         ..., description="Which language grammar/rules to use"
     )
@@ -29,16 +41,19 @@ class AnalyzeResponse(BaseModel):
     finding_count: int
     findings: list[Finding]
 
+
 class MigrateRequest(BaseModel):
-    code: str = Field(..., description="The source code to migrate", min_length=1)
+    code: Utf8Text = Field(..., description="The source code to migrate", min_length=1, max_length=50_000)
     language: Literal["python", "javascript"] = Field(...)
-    repo_id: str | None = Field(
+    repo_id: Utf8Text | None = Field(
         None,
+        min_length=1,
+        max_length=128,
         description="Optional: ID of a previously indexed repo (via POST /index). "
                     "When provided, similar code from that repo is retrieved and "
                     "passed to the migration agent as context.",
     )
-    tests: str | None = Field(
+    tests: Utf8Text | None = Field(
         None,
         max_length=100_000,
         description=(
@@ -47,7 +62,7 @@ class MigrateRequest(BaseModel):
             "JavaScript: node:test, saved as solution.test.js, import with `require('./solution')`."
         ),
     )
- 
+
 
 class Verification(BaseModel):
     status: Literal["verified", "failed", "timeout", "error", "skipped"]
@@ -55,6 +70,7 @@ class Verification(BaseModel):
     tests_failed: int | None = None
     duration_s: float | None = None
     output: str = ""
+
 
 class MigrateResponse(BaseModel):
     language: str
@@ -65,3 +81,18 @@ class MigrateResponse(BaseModel):
     revisions: int
     verified: bool = False
     verification: Verification
+    findings_before: int = 0
+    findings_after: int | None = None
+    remaining_findings: list[Finding] = Field(default_factory=list)
+    introduced_findings: list[Finding] = Field(default_factory=list)
+    syntax_valid: bool | None = None
+    syntax_errors: list[str] = Field(default_factory=list)
+    migration_status: Literal["no_changes", "completed", "needs_review", "failed"]
+    reviewer_verdict: Literal["approve", "revise"] | None = None
+    first_attempt_verdict: Literal["approve", "revise"] | None = None
+    attempt_count: int = 0
+    repair_count: int = 0
+    selected_attempt: int | None = None
+    failure_reason: str | None = None
+    llm_request_count: int = 0
+    migration_duration_s: float = 0

@@ -38,13 +38,15 @@ def detect_language(path: str) -> str | None:
     return _EXT.get(PurePath(path).suffix.lower())
 
 
-def _split(node, source: bytes):
-    text = source[node.start_byte:node.end_byte]
-    if len(text) <= MAX_CHARS or node.named_child_count == 0:
-        yield node
-        return
-    for child in node.named_children:
-        yield from _split(child, source)
+def _split(node):
+    pending = [node]
+    while pending:
+        node = pending.pop()
+        size = node.end_byte - node.start_byte
+        if size <= MAX_CHARS or node.named_child_count == 0 or node.type in _SKIP_TYPES:
+            yield node
+        else:
+            pending.extend(reversed(node.named_children))
 
 
 def chunk_file(path: str, content: str) -> list[Chunk]:
@@ -59,8 +61,8 @@ def chunk_file(path: str, content: str) -> list[Chunk]:
     for top in tree.root_node.named_children:
         if top.type in _SKIP_TYPES:
             continue
-        for node in _split(top, source):
-            text = source[node.start_byte:node.end_byte].decode(errors="replace")
+        for node in _split(top):
+            text = source[node.start_byte:min(node.end_byte, node.start_byte + MAX_CHARS)].decode(errors="ignore")
             if len(text.strip()) < MIN_CHARS or node.type in _SKIP_TYPES:
                 continue
             chunks.append(Chunk(

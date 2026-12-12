@@ -50,6 +50,7 @@ def test_command_has_every_lockdown_flag():
     assert _flag(cmd, "--user") != "0" and not _flag(cmd, "--user").startswith("0:")
     assert _flag(cmd, "--pull") == "never"
     assert "--rm" in cmd
+    assert _flag(cmd, "--log-driver") == "none"
 
 
 def test_scratch_dir_is_the_only_writable_mount():
@@ -95,8 +96,9 @@ def test_parse_tap_counts():
 # ---------- run_tests with docker mocked out ----------
 
 def _run(language="python", **kw):
-    with patch("app.sandbox.docker_runner.subprocess.run", **kw) as m:
-        return DockerSandbox(timeout_s=1).run_tests(language, "code", "tests"), m
+    with patch.object(dr, "docker_resource_error", return_value=None), \
+         patch.object(dr, "_capture", **kw), patch.object(dr.subprocess, "run") as cleanup:
+        return DockerSandbox(timeout_s=1).run_tests(language, "code", "tests"), cleanup
 
 
 def test_passing_tests():
@@ -120,15 +122,16 @@ def test_exit_zero_with_unreadable_output_is_not_verified():
 
 
 def test_timeout_kills_the_container_itself():
-    r, m = _run(side_effect=[subprocess.TimeoutExpired("docker", 1), _proc(0)])
+    r, m = _run(side_effect=subprocess.TimeoutExpired("docker", 1))
     assert r.status == "timeout"
-    kill_call = m.call_args_list[1].args[0]
-    assert kill_call[:2] == ["docker", "kill"] and kill_call[2].startswith("legacy-sandbox-")
+    cleanup = m.call_args.args[0]
+    assert cleanup[:3] == ["docker", "rm", "-f"] and cleanup[3].startswith("legacy-sandbox-")
 
 
 def test_docker_not_installed():
-    r, _ = _run(side_effect=FileNotFoundError())
-    assert r.status == "error" and "not installed" in r.output
+    with patch.object(dr.subprocess, "run", side_effect=FileNotFoundError()):
+        result = DockerSandbox().run_tests("python", "code", "tests")
+    assert result.status == "error" and "not installed" in result.output
 
 
 def test_docker_daemon_down_is_an_error_not_a_failure():
@@ -185,7 +188,7 @@ def test_other_statuses_pass_through():
 
 def test_sandbox_crash_does_not_lose_the_migration():
     v = verify_migration("python", "x", "tests", FakeSandbox(boom=True))
-    assert v["status"] == "error" and "kaput" in v["output"]
+    assert v["status"] == "error" and "kaput" not in v["output"]
 
 
 # ---------- the real shell script, run locally (no Docker) ----------
@@ -235,3 +238,35 @@ def test_script_javascript_pass_and_fail():
 
     bad = _run_script_locally("javascript", {"solution.js": "exports.add = (a, b) => a - b;\n", "solution.test.js": test_js}, {})
     assert bad.returncode != 0 and parse_counts("javascript", bad.stdout.decode()) == (1, 1)
+
+def test_all_skipped_python_tests_are_not_verified():
+    output = "Ran 2 tests in 0.001s\n\nOK (skipped=2)\n"
+    run = dr.classify("python", 0, output, dr.IMAGES["python"], 0.1)
+    assert run.status == "error" and run.tests_run == 0
+
+
+def test_all_skipped_node_tests_are_not_verified():
+    output = "# tests 2\n# pass 0\n# fail 0\n# cancelled 0\n# skipped 1\n# todo 1\n"
+    run = dr.classify("javascript", 0, output, dr.IMAGES["javascript"], 0.1)
+    assert run.status == "error" and run.tests_run == 0
+
+
+def test_redacts_secrets_from_sandbox_output(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "sample-local-credential")
+    sb = FakeSandbox(dr.RunResult("failed", "failure sample-local-credential", 1, 1, 1))
+    verification = verify_migration("python", "x", "tests", sb)
+    assert "sample-local-credential" not in verification["output"]
+    assert "[redacted]" in verification["output"]
+
+
+def test_sandbox_refuses_docker_without_resource_controls():
+    with patch.object(dr.subprocess, "run", return_value=_proc(0, "false false false false")):
+        result = DockerSandbox().run_tests("python", "x = 1", "tests")
+    assert result.status == "error" and "resource controls" in result.output
+
+
+def test_host_capture_keeps_only_a_bounded_tail():
+    output = dr._capture([sys.executable, "-c", "print('x' * 100000); print('final')"], b"", timeout=5)
+    assert output.returncode == 0
+    assert len(output.stdout) == OUTPUT_LIMIT
+    assert output.stdout.endswith(b"final\n")

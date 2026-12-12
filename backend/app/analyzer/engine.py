@@ -5,7 +5,8 @@
 # rules.yaml.
 # """
 
-# from pathlib import Path
+# from hashlib import sha256
+from pathlib import Path
 # from typing import Literal
 
 # import yaml
@@ -70,6 +71,7 @@ Reads declarative pattern rules from rules.yaml, pre-compiles Tree-sitter
 queries once for efficiency, validates rule schemas, and deduplicates matches.
 """
 
+from hashlib import sha256
 from pathlib import Path
 from typing import List, Dict, Any
 import logging
@@ -129,6 +131,33 @@ SAMPLES_DIR = Path(__file__).resolve().parent.parent.parent / "tests" / "samples
 logger = logging.getLogger("ASTRuleEngine")
 
 
+def _token_identity(node, source: bytes, cache: dict) -> str:
+    if node.type == "variable_declarator":
+        # A legacy declaration remains the same issue when only its initializer changes.
+        node = node.child_by_field_name("name") or node
+
+    # Reuse subtrees across nested matches and avoid Python recursion on deep source.
+    pending = [(node, False)]
+    while pending:
+        child, children_ready = pending.pop()
+        if child in cache:
+            continue
+        if child.type in {"string", "template_string", "regex"} or child.child_count == 0:
+            cache[child] = sha256(source[child.start_byte:child.end_byte]).digest()
+            continue
+
+        parts = [part for part in child.children if part.type != "comment"]
+        if children_ready:
+            digest = sha256(child.type.encode())
+            for part in parts:
+                digest.update(cache[part])
+            cache[child] = digest.digest()
+        else:
+            pending.append((child, True))
+            pending.extend((part, False) for part in reversed(parts) if part not in cache)
+    return cache[node].hex()
+
+
 class ASTRuleEngine:
     """Production-ready AST Rule Engine with schema validation & query caching."""
 
@@ -182,7 +211,7 @@ class ASTRuleEngine:
 
             self._compiled_queries[lang_name] = compiled_rules
 
-    def analyze_code(self, source: bytes, language: str) -> List[Dict[str, Any]]:
+    def analyze_code(self, source: bytes, language: str, *, identities: bool = False) -> List[Dict[str, Any]]:
         """Analyzes in-memory source code bytes against pre-compiled rules."""
         if language not in LANGUAGES:
             raise ValueError(f"Unsupported language: '{language}'")
@@ -195,17 +224,22 @@ class ASTRuleEngine:
             lang, parser = get_lang_and_parser(language)
             tree = parser.parse(source)
         except Exception as e:
-            logger.error(f"Failed to parse source code: {e}")
+            if identities:
+                raise RuntimeError("Static analysis could not parse the source.") from e
+            logger.error("Failed to parse source code.")
             return []
 
         findings = []
         seen = set()
+        identity_cache = {}
 
         for rule in rules:
             try:
                 captures = execute_query(lang, rule["query_obj"], tree.root_node)
             except Exception as capture_err:
-                logger.error(f"Error executing query for rule '{rule['id']}': {capture_err}")
+                if identities:
+                    raise RuntimeError("Static analysis could not execute a rule.") from capture_err
+                logger.error("Error executing query for rule '%s'.", rule["id"])
                 continue
 
             for node, capture_name in captures:
@@ -218,13 +252,16 @@ class ASTRuleEngine:
                     continue
                 seen.add(dedup_key)
 
-                findings.append({
+                finding = {
                     "line": node.start_point[0] + 1,
                     "rule_id": rule["id"],
                     "severity": rule["severity"],
                     "message": rule["message"],
                     "snippet": source[node.start_byte:node.end_byte].decode(errors="replace")[:80],
-                })
+                }
+                if identities:
+                    finding["identity"] = _token_identity(node, source, identity_cache)
+                findings.append(finding)
 
         return sorted(findings, key=lambda f: f["line"])
 
@@ -246,9 +283,9 @@ class ASTRuleEngine:
 _DEFAULT_ENGINE = ASTRuleEngine()
 
 
-def analyze_code(source: bytes, language: str) -> List[Dict[str, Any]]:
+def analyze_code(source: bytes, language: str, *, identities: bool = False) -> List[Dict[str, Any]]:
     """Analyzes raw source bytes against declarative rules."""
-    return _DEFAULT_ENGINE.analyze_code(source, language)
+    return _DEFAULT_ENGINE.analyze_code(source, language, identities=identities)
 
 
 def run_rules(path: Path, language: str) -> List[Dict[str, Any]]:

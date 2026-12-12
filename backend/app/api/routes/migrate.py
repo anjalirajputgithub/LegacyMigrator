@@ -1,71 +1,64 @@
-"""
-This route is the payoff of building analyzer/ and agent/ as separate,
-decoupled pieces: it just calls each one and connects the output of one
-to the input of the other. Nothing complicated happens here.
-"""
+"""HTTP entry point for the single-file migration workflow."""
+
+import logging
+import sqlite3
+from time import monotonic
 
 from fastapi import APIRouter, HTTPException
 
-from app.analyzer.engine import analyze_code
 from app.agent.graph import run_migration
-from app.models.schemas import MigrateRequest, MigrateResponse, Verification
+from app.analyzer.validation import SyntaxCheckUnavailable, check_syntax, migration_findings
+from app.diagnostics import safe_diagnostic
 from app.metrics import record_migration
-from app.sandbox.verify import verify_migration
+from app.models.schemas import MigrateRequest, MigrateResponse
+from app.sandbox.verify import skipped_verification
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
 @router.post("/migrate", response_model=MigrateResponse)
 def migrate(request: MigrateRequest) -> MigrateResponse:
-    source_bytes = request.code.encode()
-
-    # Step 1: reuse Phase 1's analyzer to know what's actually wrong.
+    start = monotonic()
     try:
-        findings = analyze_code(source_bytes, request.language)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        findings = migration_findings(request.code, request.language)
+    except RuntimeError:
+        raise HTTPException(503, "Static analysis could not evaluate the source.") from None
 
     if not findings:
-        # Nothing to migrate -- don't waste an LLM call on clean code.
+        try:
+            errors = [safe_diagnostic(error, 400) for error in check_syntax(request.code, request.language)]
+            syntax_valid = not errors
+        except SyntaxCheckUnavailable as error:
+            errors, syntax_valid = [str(error)], None
+        explanation = "No legacy patterns detected." if syntax_valid else "The original source could not be validated."
         return MigrateResponse(
-            language=request.language,
-            original_code=request.code,
-            final_code=request.code,
-            explanation="No legacy patterns detected -- nothing to migrate.",
-            findings_fixed=0,
-            revisions=0,
-            verification=Verification(status="skipped", output="Nothing was migrated, so nothing to verify."),
+            language=request.language, original_code=request.code, final_code=request.code,
+            explanation=explanation, findings_fixed=0, findings_before=0, findings_after=0,
+            revisions=0, syntax_valid=syntax_valid, syntax_errors=errors,
+            migration_status="no_changes" if syntax_valid else "failed",
+            failure_reason=None if syntax_valid else explanation,
+            verification=skipped_verification("No migration was attempted."),
+            migration_duration_s=round(monotonic() - start, 4),
         )
 
-    # Step 2: hand the findings + code to the agent.
+    result = run_migration(request.code, request.language, findings, repo_id=request.repo_id, tests=request.tests)
+    response = MigrateResponse(
+        language=request.language, original_code=request.code, **result,
+        verified=result["verification"]["status"] == "verified",
+        migration_duration_s=round(monotonic() - start, 4),
+    )
     try:
-        result = run_migration(request.code, request.language, findings, repo_id=request.repo_id)
-    except Exception as e:
-        # LLM calls can fail for many reasons (rate limits, network,
-        # missing API key) -- surface it clearly instead of a raw 500.
-        raise HTTPException(status_code=502, detail=f"Migration agent failed: {e}")
-
-    # Step 3: run the user's tests against the migrated code in the sandbox.
-    verification = verify_migration(request.language, result["final_code"], request.tests)
-
-    record_migration(
-        language=request.language,
-        repo_id=request.repo_id,
-        findings_fixed=len(findings),
-        revisions=result["revisions"],
-        status=verification["status"],
-        tests_run=verification["tests_run"],
-        tests_failed=verification["tests_failed"],
-        duration_s=verification["duration_s"],
-    )
-
-    return MigrateResponse(
-        language=request.language,
-        original_code=request.code,
-        final_code=result["final_code"],
-        explanation=result["explanation"],
-        findings_fixed=len(findings),
-        revisions=result["revisions"],
-        verified=verification["status"] == "verified",
-        verification=Verification(**verification),
-    )
+        record_migration(
+            request.language, request.repo_id, response.findings_fixed, response.revisions,
+            response.verification.status, response.verification.tests_run,
+            response.verification.tests_failed, response.verification.duration_s,
+            findings_before=response.findings_before, findings_after=response.findings_after,
+            migration_status=response.migration_status, reviewer_verdict=response.reviewer_verdict,
+            first_attempt_verdict=response.first_attempt_verdict, attempts=response.attempt_count,
+            repairs=response.repair_count, migration_duration_s=response.migration_duration_s,
+            llm_request_count=response.llm_request_count,
+        )
+    except (OSError, sqlite3.Error):
+        logger.warning("Migration completed but local metrics could not be recorded.")
+    return response

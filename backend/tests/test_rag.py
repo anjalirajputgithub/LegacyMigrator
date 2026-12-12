@@ -198,4 +198,63 @@ def test_index_endpoint():
         assert resp.json() == {"repo_id": "demo", "files_indexed": 1, "chunks_indexed": 2}
 
         bad = client.post("/index", json={"repo_id": "demo", "files": []})
-        assert bad.status_code == 422
+        assert bad.status_code == 200
+        assert bad.json()["chunks_indexed"] == 0
+
+def test_empty_index_does_not_initialize_bad_dimension():
+    store, emb = _fresh()
+    index_files("r1", {}, store, emb)
+    assert not store.client.collection_exists(store.collection)
+    index_files("r1", {"users.py": PY_FILE}, store, emb)
+    assert store.count("r1") == 2
+    index_files("r1", {}, store, emb)
+    assert store.count("r1") == 0
+
+
+def test_failed_reindex_keeps_the_previous_successful_index():
+    import pytest
+
+    store, emb = _fresh()
+    index_files("r1", {"users.py": PY_FILE}, store, emb)
+    with patch.object(store.client, "upsert", side_effect=RuntimeError("store write failed")):
+        with pytest.raises(RuntimeError):
+            index_files("r1", {"math.py": MATH_FILE}, store, emb)
+    hits = retrieve_context("r1", "fetch cache user", store=store, embedder=emb)
+    assert {hit["file_path"] for hit in hits} == {"users.py"}
+
+
+def test_reindex_rejects_wrong_vector_count_or_dimensions():
+    import pytest
+
+    store, emb = _fresh()
+    index_files("r1", {"users.py": PY_FILE}, store, emb)
+    for vectors in ([], [[1.0]], [[1.0] * 64, [1.0] * 63], [[1.0], [1.0]]):
+        with patch.object(emb, "embed", return_value=vectors):
+            with pytest.raises(ValueError):
+                index_files("r1", {"users.py": PY_FILE}, store, emb)
+    assert store.count("r1") == 2
+
+
+def test_formatted_context_is_bounded_even_when_hits_are_large():
+    from app.rag.retrieve import MAX_CONTEXT_CHARS
+
+    hit = {"file_path": "x" * 20_000, "start_line": 1, "end_line": 1, "text": "y" * 30_000}
+    assert len(format_context([hit] * 100)) <= MAX_CONTEXT_CHARS
+
+
+def test_published_snapshot_can_be_recovered_by_a_new_store():
+    store, embedder = _fresh()
+    index_files("repo", {"users.py": PY_FILE}, store, embedder)
+    recovered = CodeStore(client=store.client)
+    assert recovered.count("repo") == 2
+
+
+def test_alias_update_failure_leaves_previous_index_active():
+    import pytest
+
+    store, embedder = _fresh()
+    index_files("r1", {"users.py": PY_FILE}, store, embedder)
+    with patch.object(store.client, "update_collection_aliases", side_effect=RuntimeError("Alias write failed")):
+        with pytest.raises(RuntimeError):
+            index_files("r1", {"math.py": MATH_FILE}, store, embedder)
+    assert store.count("r1") == 2
