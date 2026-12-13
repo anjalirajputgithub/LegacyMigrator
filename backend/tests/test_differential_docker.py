@@ -8,8 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.agent.graph import run_migration
-from app.analyzer.validation import migration_findings
+from app.api.routes.migrate import execute_migration
 from app.characterization.discovery import discover
 from app.characterization.executor import DockerExecutor, candidate_runtime, runtime_info
 from app.characterization.input_generator import input_key
@@ -18,7 +17,8 @@ from app.characterization.service import characterize
 from app.differential.models import Policy, Settings
 from app.differential.reference import prepare_reference
 from app.differential.service import verify_candidate
-from app.sandbox.docker_runner import docker_resource_error
+from app.models.schemas import MigrateRequest
+from app.sandbox.docker_runner import DockerSandbox, docker_resource_error
 
 pytestmark = pytest.mark.docker
 FIXTURES = Path(__file__).with_name("samples") / "differential"
@@ -68,23 +68,61 @@ def test_real_original_wrong_and_corrected_candidates(supported_runtime):
     assert verify_candidate(reference, correct).status == "equivalent_on_tested_inputs"
 
 
-def test_real_repair_with_controlled_llm(supported_runtime, monkeypatch):
+def test_real_repair_with_controlled_llm(supported_runtime, monkeypatch, tmp_path):
+    """Control only the model. Observe Docker calls while running the API's migration service."""
     language = supported_runtime
     source, wrong, correct = DEMO[language]
-    dataset = characterize(source, language, Options(max_cases_per_function=3, max_total_cases=3))
-    assert dataset.status == "completed", dataset.issues
-    settings = Settings(max_attempts=2, max_sandbox_s=120)
-    reference = prepare_reference(dataset, dataset.source_sha256, language, "captured", settings)
     llm = Mock()
     llm.invoke.side_effect = [Mock(content=wrong), Mock(content=correct)]
-    llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="Review finished.")
-    monkeypatch.setattr("app.agent.graph.get_llm", lambda: llm)
-    result = run_migration(source, language, migration_findings(source, language), reference=reference)
-    assert result["migration_status"] == "completed"
-    assert [item.differential_status for item in result["repair_history"]] == [
-        "regression_detected", "equivalent_on_tested_inputs",
-    ]
-    assert "differential_counterexamples" in llm.invoke.call_args.args[0][-1].content
+    reviewer = llm.with_structured_output.return_value
+    reviewer.invoke.return_value = Mock(verdict="approve", critique="Review finished.")
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
+    actual_run = DockerSandbox.run_original
+    executions = []
+
+    def record_and_run(self, runtime, code, harness, payload, timeout_s):
+        result = actual_run(self, runtime, code, harness, payload, timeout_s)
+        executions.append((runtime, code, json.loads(payload)["arguments"], result.exit_code))
+        return result
+
+    monkeypatch.setattr(DockerSandbox, "run_original", record_and_run)
+    attempts = []
+    response = execute_migration(MigrateRequest(
+        language=language, code=source, characterization=Options(max_cases_per_function=3, max_total_cases=3),
+        differential_verification=Settings(max_attempts=2, max_llm_calls=4, max_sandbox_s=120),
+    ), on_attempt=attempts.append)
+    assert response.migration_status == "completed" and response.verified and response.final_code == correct
+    assert response.repair_count == 1 and response.llm_request_count == 4
+    assert llm.invoke.call_count == reviewer.invoke.call_count == 2
+    assert len(attempts) == 2 and [event.code for event in attempts] == [wrong, correct]
+    assert all(event.history.syntax_valid and event.history.reviewer_verdict == "approve" for event in attempts)
+    first, repaired = attempts
+    assert first.differential.status == "regression_detected"
+    assert repaired.history.repair_trigger == "differential"
+    assert repaired.differential.status == "equivalent_on_tested_inputs"
+    assert repaired.differential.matched_cases == len(response.characterization.cases) == 3
+    repair = json.loads(llm.invoke.call_args.args[0][-1].content)
+    assert repair["original_source"] == source and repair["previous_candidate"] == wrong
+    examples = repair["differential_counterexamples"]
+    assert examples
+    observed = next((row for row in first.differential.counterexamples
+                     if row.arguments == ((3, 2) if language == "python" else ("1",))), None)
+    assert observed and observed.expected != observed.actual
+    if language == "python":
+        assert (observed.expected.result.value, observed.actual.result.value) == ("1", "1.5")
+    else:
+        assert (observed.expected.result.value, observed.actual.result.value) == (True, False)
+    assert observed.model_dump(mode="json") in examples
+    assert {row.case_id for row in first.differential.cases} == {row.case_id for row in repaired.differential.cases}
+    assert [row.expected for row in first.differential.cases] == [row.expected for row in repaired.differential.cases]
+    saved = tmp_path / "datasets" / (response.characterization.dataset_id + ".json")
+    assert json.loads(saved.read_text(encoding="utf-8")) == response.characterization.model_dump(mode="json")
+    expected_args = [list(case.arguments) for case in response.characterization.cases for _ in range(2)]
+    assert len(executions) == 18
+    for offset, runtime, code in ((0, runtime_info(language).id, source),
+                                  (6, candidate_runtime(language).id, wrong),
+                                  (12, candidate_runtime(language).id, correct)):
+        assert executions[offset:offset + 6] == [(runtime, code, args, 0) for args in expected_args]
 
 
 def test_semantic_fixture_manifest_from_original_execution(supported_runtime):

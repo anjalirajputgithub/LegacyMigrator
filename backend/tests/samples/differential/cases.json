@@ -7,7 +7,7 @@
       ["divide", [5.0, 2], "matched", "matched"],
       ["divide", [5, 0], "mismatched", "matched"],
       ["long_value", ["9007199254740993"], "mismatched", "matched"],
-      ["sequence", [3], "unsupported", "matched"],
+      ["sequence", [3], "mismatched", "matched"],
       ["label", ["café"], "mismatched", "matched"],
       ["raw", ["hello"], "mismatched", "matched"],
       ["dictionary_keys", [{"y": 1, "x": 2}], "unsupported", "matched"],

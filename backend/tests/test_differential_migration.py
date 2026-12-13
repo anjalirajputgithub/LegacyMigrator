@@ -17,7 +17,7 @@ def test_verified_differential_repair_preserves_case_arguments(monkeypatch):
     llm = Mock()
     llm.invoke.side_effect = [Mock(content=INCORRECT), Mock(content=CORRECTED)]
     llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="")
-    monkeypatch.setattr("app.agent.graph.get_llm", lambda: llm)
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
     executor = Mock()
     executor.run.side_effect = lambda runtime, code, row, deadline: Capture(
         "observed", returned("int", "2") if code == CORRECTED else returned("float", "2.5"), 0,
@@ -43,7 +43,7 @@ def test_shared_global_budget_stops_persistent_regressions(monkeypatch):
     llm = Mock()
     llm.invoke.return_value = Mock(content=INCORRECT)
     llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="")
-    monkeypatch.setattr("app.agent.graph.get_llm", lambda: llm)
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
     executor = Mock()
     executor.run.return_value = Capture("observed", returned("float", "2.5"), 0)
     monkeypatch.setattr("app.differential.service.DockerExecutor", lambda: executor)
@@ -60,7 +60,7 @@ def test_infrastructure_failure_does_not_repair(monkeypatch):
     llm = Mock()
     llm.invoke.return_value = Mock(content=INCORRECT)
     llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="")
-    monkeypatch.setattr("app.agent.graph.get_llm", lambda: llm)
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
     executor = Mock()
     executor.run.return_value = Capture("infrastructure_error")
     monkeypatch.setattr("app.differential.service.DockerExecutor", lambda: executor)
@@ -77,7 +77,7 @@ def test_stop_on_holdout_without_including_its_results_in_any_prompt(monkeypatch
     llm = Mock()
     llm.invoke.return_value = Mock(content="function f(x){ return x; }")
     llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="")
-    monkeypatch.setattr("app.agent.graph.get_llm", lambda: llm)
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
     executor = Mock()
     executor.run.side_effect = lambda runtime, code, row, timeout: Capture(
         "observed", returned("string", "HELD_OUT_SECRET") if row.arguments in held_arguments else

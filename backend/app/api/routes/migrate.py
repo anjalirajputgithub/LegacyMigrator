@@ -1,5 +1,6 @@
 """HTTP entry point for the single-file migration workflow."""
 
+from collections.abc import Callable
 import logging
 import sqlite3
 from time import monotonic
@@ -7,6 +8,7 @@ from time import monotonic
 from fastapi import APIRouter, HTTPException
 
 from app.agent.graph import run_migration
+from app.agent.state import AttemptEvidence
 from app.analyzer.validation import SyntaxCheckUnavailable, check_syntax, migration_findings
 from app.characterization.service import characterize
 from app.diagnostics import safe_diagnostic
@@ -22,6 +24,14 @@ router = APIRouter()
 
 @router.post("/migrate", response_model=MigrateResponse)
 def migrate(request: MigrateRequest) -> MigrateResponse:
+    return execute_migration(request)
+
+
+def execute_migration(request: MigrateRequest, *, initial_candidate: str | None = None,
+                      on_attempt: Callable[[AttemptEvidence], None] | None = None) -> MigrateResponse:
+    """Use the HTTP migration flow with optional process-local diagnostics for developer demos."""
+    if (initial_candidate is not None or on_attempt is not None) and request.differential_verification is None:
+        raise ValueError("Developer attempt tracing requires differential verification.")
     start = monotonic()
     try:
         findings = migration_findings(request.code, request.language)
@@ -60,6 +70,10 @@ def migrate(request: MigrateRequest) -> MigrateResponse:
     if reference:
         options.update(reference=reference, sandbox_deadline=deadline,
                        initial_llm_calls=dataset.llm_input_requests if reference.provenance == "captured" else 0)
+    if initial_candidate is not None:
+        options["initial_candidate"] = initial_candidate
+    if on_attempt is not None:
+        options["on_attempt"] = on_attempt
     result = run_migration(request.code, request.language, findings, repo_id=request.repo_id, tests=request.tests, **options)
     resolved = result.pop("resolved_findings", [])
     duration = round(monotonic() - start, 4)

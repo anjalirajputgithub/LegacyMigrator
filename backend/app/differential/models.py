@@ -77,6 +77,7 @@ class Holdout(Model):
 
 class Attempt(Model):
     attempt: int
+    proposal_origin: Literal["llm", "controlled_seed"] = "llm"
     reviewer_verdict: Literal["approve", "revise"] | None
     syntax_valid: bool | None
     unit_test_status: str | None

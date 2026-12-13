@@ -121,3 +121,28 @@ To include the Python 2 characterization integration tests, explicitly enable th
 Replay Phase 6 characterization inputs against candidates using the configured Python 3 or Node sandbox. Add `differential_verification` to `POST /migrate` to require this evidence and enable bounded counterexample-driven repair. Supported cases can be compared without user-written tests. The report uses `equivalent_on_tested_inputs` for a complete observed match and includes explicit limits and exclusions.
 
 See [the differential guide](docs/differential.md) for API contracts, Mermaid diagrams, comparison rules, metrics, and runnable Python division and JavaScript coercion demonstrations.
+
+### Live Groq repair demonstration
+
+The standalone differential demo uses fixed candidates to check Docker behavior. The live demo calls the same migration service as `POST /migrate`, characterizes the original automatically, and uses the configured Groq model for real generation and repair. It prints original observations, each candidate and its evidence, counterexamples, holdout status, match rate, call counts, and the final verdict as JSON.
+
+Run from the repository root with your existing virtual environment. Start Docker Desktop in Linux-container mode with the required resource controls. Configure `GROQ_API_KEY` in the root `.env`. Enable `CHARACTERIZATION_ENABLE_PYTHON2=1` for the Python scenarios. Preload `python:2.7.18-slim`, `python:3.12-slim`, and `node:20-slim` as needed. JavaScript syntax checking also needs Node.js 20+ on your PATH. The script uses temporary local data and does not require a running Uvicorn server.
+
+```powershell
+.\.venv\Scripts\python.exe .\examples\demo_live_agent_repair.py python-division
+.\.venv\Scripts\python.exe .\examples\demo_live_agent_repair.py javascript-coercion
+.\.venv\Scripts\python.exe .\examples\demo_live_agent_repair.py python-division --mode controlled-initial
+.\.venv\Scripts\python.exe .\examples\demo_live_agent_repair.py javascript-coercion --mode controlled-initial
+```
+
+Available scenarios are `python-division` (positive, negative, and mixed-type division), `python-iterator`, `javascript-coercion`, `javascript-scope` (scope and hoisting), and `javascript-nullish`.
+
+- **Autonomous** uses Groq for the initial proposal and any repairs. A passing first candidate is reported as first-attempt success.
+- **Controlled initial candidate** supplies a known incorrect first candidate through an in-process developer hook. The seed undergoes syntax and static validation plus Docker replay and receives no model approval. Any repair and review use live Groq and run through all required gates again. The public API has no candidate override field.
+- The defaults select three inputs and explicitly report independent holdout as unavailable. Use `--cases 6` for a larger sample when you want held-out verification. A held-out regression stops repair under the normal Phase 7 rules.
+
+For a repeatable integration test that controls model responses while executing both runtimes in Docker, run from `backend/`:
+
+```powershell
+..\.venv\Scripts\python.exe -m pytest -q -m docker -rs tests/test_differential_docker.py -k test_real_repair_with_controlled_llm
+```

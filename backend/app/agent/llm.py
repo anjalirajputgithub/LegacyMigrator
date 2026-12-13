@@ -27,3 +27,23 @@ def get_llm(temperature: float = 0.0, *, timeout: float = 30):
         temperature=temperature,
         api_key=os.environ.get("GROQ_API_KEY"),
     )
+
+
+def provider_failure(error: Exception) -> str | None:
+    """Classify recognizable provider failures without exposing request or response data."""
+    from groq import APIConnectionError, APIStatusError, APITimeoutError
+
+    if isinstance(error, APITimeoutError):
+        return "Groq request timed out."
+    if isinstance(error, APIConnectionError):
+        return "Groq could not be reached."
+    if isinstance(error, APIStatusError):
+        status = error.status_code
+        if status in (401, 403):
+            return f"Groq rejected the credentials or access (HTTP {status})."
+        if status == 429:
+            return "Groq rate limit reached (HTTP 429)."
+        if status == 404:
+            return "Groq could not find the requested resource (HTTP 404)."
+        return f"Groq request failed (HTTP {status})."
+    return None

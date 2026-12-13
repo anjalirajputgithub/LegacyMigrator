@@ -11,6 +11,11 @@ except NameError:
     TEXT = str
     INTEGERS = (int,)
 
+if sys.version_info[0] == 3:
+    from collections.abc import Iterator
+else:
+    Iterator = ()
+
 MARKER = "LM_CHARACTERIZATION_V1 "
 LIMIT = 2048
 
@@ -45,7 +50,7 @@ class BoundedOutput(object):
             return base64.b64encode(raw).decode("ascii"), "base64"
 
 
-def tagged(value, depth=0):
+def tagged(value, depth=0, describe_lazy=False):
     if depth > 8:
         raise Unsupported("Return value is too deeply nested or cyclic.")
     kind = type(value)
@@ -68,21 +73,25 @@ def tagged(value, depth=0):
         if len(value) > LIMIT:
             raise Unsupported("Byte return value exceeds the serialization limit.")
         return {"type": "bytes", "value": base64.b64encode(value).decode("ascii")}
+    if describe_lazy and kind is range:
+        return {"type": "range", "value": None}
+    if describe_lazy and isinstance(value, Iterator):
+        return {"type": "iterator", "value": None}
     if kind not in (list, tuple, dict, set, frozenset):
         raise Unsupported("Return type is outside the supported protocol.")
     if len(value) > 64:
         raise Unsupported("Return collection exceeds the serialization limit.")
     if kind is dict:
-        members = [[tagged(key, depth + 1), tagged(item, depth + 1)] for key, item in value.items()]
+        members = [[tagged(key, depth + 1, describe_lazy), tagged(item, depth + 1, describe_lazy)] for key, item in value.items()]
         members.sort(key=lambda pair: json.dumps(pair[0], sort_keys=True))
     else:
-        members = [tagged(item, depth + 1) for item in value]
+        members = [tagged(item, depth + 1, describe_lazy) for item in value]
         if kind in (set, frozenset):
             members.sort(key=lambda item: json.dumps(item, sort_keys=True))
     return {"type": kind.__name__, "value": members}
 
 
-def run(request):
+def run(request, describe_lazy=False):
     stdout, stderr = BoundedOutput(), BoundedOutput()
     saved = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = stdout, stderr
@@ -115,7 +124,7 @@ def run(request):
             message.encode("utf-8")
             observation = {"kind": "raised", "exception": {"category": category, "message": message}}
         else:
-            observation = {"kind": "returned", "result": tagged(value)}
+            observation = {"kind": "returned", "result": tagged(value, describe_lazy=describe_lazy)}
         if stdout.overflow:
             raise Unsupported("Standard output exceeds the capture limit.")
         observation["stdout"], observation["stdout_encoding"] = stdout.result()
@@ -133,7 +142,7 @@ if __name__ == "__main__":
     else:
         with open("request.json", "r") as request_file:
             request = json.load(request_file)
-        message = json.dumps(run(request), ensure_ascii=True, separators=(",", ":"))
+        message = json.dumps(run(request, describe_lazy=version == (3,)), ensure_ascii=True, separators=(",", ":"))
     if len(message) > 14000:
         message = '{"status":"unsupported","detail":"Serialized observation exceeds the capture limit."}'
     sys.stdout.write(MARKER + message + "\n")

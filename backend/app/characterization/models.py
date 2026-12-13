@@ -72,7 +72,7 @@ class InputSuggestions(Model):
 
 class TaggedValue(Model):
     type: Literal["null", "undefined", "missing", "bool", "int", "float", "number", "string", "bytes",
-                  "list", "tuple", "set", "frozenset", "array", "dict", "object"]
+                  "list", "tuple", "set", "frozenset", "array", "dict", "object", "range", "iterator"]
     value: JsonValue
 
 

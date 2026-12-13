@@ -139,3 +139,11 @@ $env:CHARACTERIZATION_ENABLE_PYTHON2 = '1'
 ```
 
 The test fixture manifest in `backend/tests/samples/differential/cases.json` identifies every original, incorrect and corrected program, probe input and expected classification. Real tests obtain the expected values by running the original fixture in Docker. See the clearly labeled mocked JSON examples under `examples/` for counterexample and evidence field shapes.
+
+## Live repair evidence
+
+The [README](../README.md#live-groq-repair-demonstration) shows how to run the migration service with live Groq in autonomous and controlled-initial modes. Both modes use the same verification gates. The controlled seed skips reviewer approval to expose its actual behavioral evidence. The resulting repair uses Groq and must pass reviewer approval and replay. An initial seed that happens to match cannot receive a successful migration verdict based on the seed alone.
+
+Python 3 lazy `range` and iterator results can be identified without enumerating them. Candidate traces record their type only, so returning one in place of an original list is a confirmed type regression. These tags are excluded from reference expectations. The original oracle remains unchanged.
+
+The per-attempt developer trace records a detached copy of the observed candidate and report. Holdout observations can appear in the operator's final JSON. Only visible counterexamples are serialized to the repair prompt. Each attempt checks the remaining session deadline before starting model or sandbox work. Provider requests receive a timeout capped by that remaining budget.
