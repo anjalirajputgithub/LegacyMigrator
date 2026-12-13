@@ -43,7 +43,7 @@ def test_local_dataset_is_reused_and_evidence_separates_unit_tests(api, monkeypa
     llm = Mock()
     llm.invoke.return_value = Mock(content="function f(x){const y = x; return y;}")
     llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="")
-    monkeypatch.setattr("app.agent.graph.get_llm", lambda: llm)
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
     response = client.post("/migrate", json={"language": "javascript", "code": source,
                            "differential_verification": {"characterization_id": dataset_id}})
     assert response.status_code == 200, response.text

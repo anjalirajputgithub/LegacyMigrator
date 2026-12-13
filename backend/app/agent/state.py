@@ -20,6 +20,7 @@ class Candidate:
     failure: str = ""
     differential: Report | None = None
     repair_trigger: str | None = None
+    seeded: bool = False
 
     def rank(self) -> tuple:
         validation = self.validation
@@ -59,3 +60,12 @@ class MigrationState(TypedDict, total=False):
     history: tuple[Attempt, ...]
     next_trigger: str
     terminal_reason: str
+    initial_candidate: str
+
+
+@dataclass(frozen=True)
+class AttemptEvidence:
+    history: Attempt
+    code: str
+    validation: Validation | None
+    differential: Report | None
