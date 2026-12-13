@@ -1,0 +1,68 @@
+{
+  "execution": "Mocked Docker observations and controlled LLM responses",
+  "evidence": {
+    "source_sha256": "51624818797624e1472d6ff2dcc58995c43df9fdf6ef9b3eb4d08d63d383496a",
+    "migrated_sha256": "58f630b8f0c298b98ff1f05b0ea3b0cedb23a41a9e58de1c7ee56a4024e94205",
+    "original_findings": [],
+    "resolved_findings": [],
+    "remaining_findings": [],
+    "introduced_findings": [],
+    "syntax_valid": true,
+    "reviewer_verdict": "approve",
+    "unit_test_status": "skipped",
+    "characterization_status": "completed",
+    "characterization_id": "00000000000000000000000000000000",
+    "characterization_cases": 1,
+    "differential_status": "equivalent_on_tested_inputs",
+    "match_rate": 1.0,
+    "holdout_status": "unavailable",
+    "remaining_counterexamples": 0,
+    "candidate_attempts": 2,
+    "repair_attempts": 1,
+    "llm_request_count": 4,
+    "duration_s": 0.0202,
+    "limitations": [
+      "Verification applies only to successfully compared inputs and supported observations.",
+      "Statement and branch coverage, external side effects, and general equivalence are unavailable.",
+      "The Docker harness is not tamper-proof against intentionally malicious source.",
+      "Independent holdout verification was unavailable for these cases."
+    ],
+    "final_decision": "completed"
+  },
+  "repair_history": [
+    {
+      "attempt": 1,
+      "reviewer_verdict": "approve",
+      "syntax_valid": true,
+      "unit_test_status": "skipped",
+      "differential_status": "regression_detected",
+      "holdout_status": "unavailable",
+      "matched_cases": 0,
+      "mismatched_cases": 1,
+      "infrastructure_errors": 0,
+      "unsupported_cases": 0,
+      "skipped_cases": 0,
+      "executed_cases": 1,
+      "differential_duration_s": 0.0008,
+      "repair_trigger": null,
+      "failure_reason": "Differential verification detected a behavioral regression."
+    },
+    {
+      "attempt": 2,
+      "reviewer_verdict": "approve",
+      "syntax_valid": true,
+      "unit_test_status": "skipped",
+      "differential_status": "equivalent_on_tested_inputs",
+      "holdout_status": "unavailable",
+      "matched_cases": 1,
+      "mismatched_cases": 0,
+      "infrastructure_errors": 0,
+      "unsupported_cases": 0,
+      "skipped_cases": 0,
+      "executed_cases": 1,
+      "differential_duration_s": 0.0003,
+      "repair_trigger": "differential",
+      "failure_reason": null
+    }
+  ]
+}

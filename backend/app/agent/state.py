@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from typing import Literal, TypedDict
 
 from app.analyzer.validation import Validation
+from app.differential.models import Attempt, Report
+from app.differential.reference import Reference
 
 MigrationStatus = Literal["no_changes", "completed", "needs_review", "failed"]
 Verdict = Literal["approve", "revise"]
@@ -16,12 +18,16 @@ class Candidate:
     critique: str = ""
     verification: dict | None = None
     failure: str = ""
+    differential: Report | None = None
+    repair_trigger: str | None = None
 
     def rank(self) -> tuple:
         validation = self.validation
         return (
             validation is not None and validation.syntax_valid is True,
             self.verdict == "approve",
+            self.differential is not None and self.differential.status == "equivalent_on_tested_inputs",
+            self.differential.matched_cases if self.differential else 0,
             self.verification is not None and self.verification["status"] in ("verified", "failed", "timeout"),
             validation.fixed if validation else 0,
             -len(validation.introduced) if validation else 0,
@@ -48,3 +54,8 @@ class MigrationState(TypedDict, total=False):
     explanation: str
     revision_count: int
     failure_reason: str | None
+    reference: Reference
+    sandbox_deadline: float
+    history: tuple[Attempt, ...]
+    next_trigger: str
+    terminal_reason: str

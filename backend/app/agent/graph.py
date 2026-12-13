@@ -1,9 +1,11 @@
 """One shared budget drives deterministic validation, review and sandbox repair."""
 
 from dataclasses import replace
+import json
 import logging
 import os
 import re
+from time import monotonic
 
 from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, END
@@ -17,6 +19,10 @@ from app.agent.prompt import (
 )
 from app.analyzer.validation import SyntaxCheckUnavailable, check_syntax, compare_findings, migration_findings
 from app.diagnostics import safe_diagnostic
+from app.differential.counterexamples import select
+from app.differential.models import Attempt
+from app.differential.reference import Reference
+from app.differential.service import verify_candidate
 from app.rag.retrieve import retrieve_context, format_context
 from app.sandbox.verify import skipped_verification, verify_migration
 
@@ -47,7 +53,7 @@ class CritiqueResult(BaseModel):
 
 def retrieve_node(state: MigrationState) -> dict:
     updates = {
-        "context": "", "attempt_count": 0, "llm_request_count": 0,
+        "context": "", "attempt_count": 0, "llm_request_count": state.get("llm_request_count", 0),
         "max_attempts": state.get("max_attempts") or _attempt_budget(),
     }
     if state.get("repo_id"):
@@ -65,7 +71,18 @@ def _messages(system: str, state: MigrationState, **fields) -> list:
     ))]
 
 
+def _budget_failure(state: MigrationState) -> str | None:
+    reference = state.get("reference")
+    if reference and state["llm_request_count"] >= reference.settings.max_llm_calls:
+        return "The global model request budget was exhausted."
+    if reference and monotonic() >= state["sandbox_deadline"]:
+        return "The global sandbox deadline expired."
+    return None
+
+
 def _generate(state: MigrationState, instructions: str, **feedback) -> dict:
+    if reason := _budget_failure(state):
+        return {"infrastructure_failure": reason}
     attempt = state["attempt_count"] + 1
     updates = {"attempt_count": attempt}
     try:
@@ -75,33 +92,61 @@ def _generate(state: MigrationState, instructions: str, **feedback) -> dict:
         response = llm.invoke(messages)
     except Exception:
         logger.warning("Migration model request failed.")
-        return {**updates, "infrastructure_failure": "Migration model unavailable or request failed."}
+        reason = "Migration model unavailable or request failed."
+        if state.get("reference"):
+            updates["candidate"] = Candidate("", attempt, failure=reason, repair_trigger=state.get("next_trigger"))
+        return {**updates, "infrastructure_failure": reason}
 
     code = _extract_code_block(response.content) if isinstance(response.content, str) else ""
     try:
         code.encode("utf-8")
     except UnicodeEncodeError:
-        return {**updates, "candidate": Candidate("", attempt, failure="Candidate contained invalid text.")}
+        return {**updates, "candidate": Candidate("", attempt, failure="Candidate contained invalid text.", repair_trigger=state.get("next_trigger"))}
     if not code.strip() or len(code) > MAX_CANDIDATE_CHARS:
-        return {**updates, "candidate": Candidate("", attempt, failure="Candidate was empty or too large.")}
-    return {**updates, "candidate": Candidate(code, attempt)}
+        return {**updates, "candidate": Candidate("", attempt, failure="Candidate was empty or too large.", repair_trigger=state.get("next_trigger"))}
+    return {**updates, "candidate": Candidate(code, attempt, repair_trigger=state.get("next_trigger"))}
 
 
 def propose_node(state: MigrationState) -> dict:
     return _generate(state, PROPOSE_SYSTEM_PROMPT)
 
 
-def repair_node(state: MigrationState) -> dict:
+def _repair_feedback(state: MigrationState) -> dict:
     candidate = state["candidate"]
     validation = candidate.validation
-    return _generate(
-        state, REPAIR_SYSTEM_PROMPT, previous_candidate=candidate.code,
-        remaining_findings=format_findings(validation.remaining if validation else []),
-        introduced_findings=format_findings(validation.introduced if validation else []),
-        syntax_errors=validation.syntax_errors if validation else [],
-        reviewer_critique=candidate.critique, failure_reason=candidate.failure,
-        sandbox_output=(candidate.verification or {}).get("output", ""),
-    )
+    feedback = {
+        "remaining_findings": format_findings(validation.remaining if validation else []),
+        "introduced_findings": format_findings(validation.introduced if validation else []),
+        "syntax_errors": validation.syntax_errors if validation else [],
+        "reviewer_critique": candidate.critique, "failure_reason": candidate.failure,
+        "sandbox_output": (candidate.verification or {}).get("output", ""),
+    }
+    reference = state.get("reference")
+    if reference:
+        limit = reference.settings.max_feedback_bytes
+        bounded = {
+            "remaining_candidate_attempts": state["max_attempts"] - state["attempt_count"],
+            "remaining_llm_calls": reference.settings.max_llm_calls - state["llm_request_count"],
+            "failure_reason": candidate.failure[:120],
+            "differential_counterexamples": [],
+        }
+        evidence = select(candidate.differential.cases, reference.settings, for_repair=True) if candidate.differential else ()
+        for example in evidence:
+            data = [*bounded["differential_counterexamples"], example.model_dump(mode="json")]
+            if len(json.dumps({**bounded, "differential_counterexamples": data}, ensure_ascii=True)) <= limit:
+                bounded["differential_counterexamples"] = data
+        for name, value in feedback.items():
+            if name in bounded:
+                continue
+            if len(json.dumps({**bounded, name: value}, ensure_ascii=True)) <= limit:
+                bounded[name] = value
+        feedback = bounded
+    return feedback
+
+
+def repair_node(state: MigrationState) -> dict:
+    return _generate(state, REPAIR_SYSTEM_PROMPT, previous_candidate=state["candidate"].code,
+                     **_repair_feedback(state))
 
 
 def validate_node(state: MigrationState) -> dict:
@@ -126,6 +171,8 @@ def validate_node(state: MigrationState) -> dict:
 
 
 def critique_node(state: MigrationState) -> dict:
+    if reason := _budget_failure(state):
+        return {"infrastructure_failure": reason}
     candidate = state["candidate"]
     updates = {}
     try:
@@ -151,7 +198,13 @@ def critique_node(state: MigrationState) -> dict:
 
 def verify_node(state: MigrationState) -> dict:
     candidate = state["candidate"]
-    verification = verify_migration(state["language"], candidate.code, state.get("tests"))
+    options = {}
+    if state.get("reference"):
+        remaining = state["sandbox_deadline"] - monotonic()
+        if remaining <= 0:
+            return {"infrastructure_failure": "The global sandbox deadline expired."}
+        options["timeout_s"] = remaining
+    verification = verify_migration(state["language"], candidate.code, state.get("tests"), **options)
     status = verification["status"]
     failure = {
         "failed": "Candidate failed the supplied tests.",
@@ -161,25 +214,78 @@ def verify_node(state: MigrationState) -> dict:
     return {"candidate": replace(candidate, verification=verification, failure=failure)}
 
 
+def differential_node(state: MigrationState) -> dict:
+    candidate = state["candidate"]
+    report = verify_candidate(state["reference"], candidate.code, deadline=state["sandbox_deadline"])
+    updates = {"candidate": replace(candidate, differential=report, failure={
+        "regression_detected": "Differential verification detected a behavioral regression.",
+        "equivalent_on_tested_inputs": "",
+    }.get(report.status, "Required differential verification was incomplete."))}
+    if report.holdout.status == "failed":
+        updates["terminal_reason"] = "The candidate failed independent held-out verification."
+    elif report.infrastructure_errors:
+        updates["infrastructure_failure"] = "Differential sandbox infrastructure could not complete verification."
+    return updates
+
+
 def remember_node(state: MigrationState) -> dict:
     candidate = state["candidate"]
     best = state.get("best")
-    return {"best": candidate} if candidate.code and (best is None or candidate.rank() >= best.rank()) else {}
+    updates = {"best": candidate} if candidate.code and (best is None or candidate.rank() >= best.rank()) else {}
+    if state.get("reference"):
+        report = candidate.differential
+        history = state.get("history", ())
+        if not history or history[-1].attempt != candidate.attempt:
+            updates["history"] = (*history, Attempt(
+                attempt=candidate.attempt, reviewer_verdict=candidate.verdict,
+                syntax_valid=candidate.validation.syntax_valid if candidate.validation else None,
+                unit_test_status=(candidate.verification or {}).get("status"),
+                differential_status=report.status if report else None,
+                holdout_status=report.holdout.status if report else None,
+                matched_cases=report.matched_cases if report else 0,
+                mismatched_cases=report.mismatched_cases if report else 0,
+                infrastructure_errors=report.infrastructure_errors if report else 0,
+                unsupported_cases=report.unsupported_cases if report else 0,
+                skipped_cases=report.skipped_cases if report else 0,
+                executed_cases=report.executed_cases if report else 0,
+                differential_duration_s=report.duration_s if report else 0,
+                repair_trigger=candidate.repair_trigger,
+                failure_reason=state.get("terminal_reason") or state.get("infrastructure_failure") or candidate.failure or None,
+            ))
+        updates["next_trigger"] = "differential" if report else "static_review_or_unit_tests"
+    return updates
 
 
 def route_after_remember(state: MigrationState) -> str:
     candidate = state["candidate"]
-    if (not state.get("infrastructure_failure") and candidate.failure
-            and (candidate.verification or {}).get("status") != "error"
-            and state["attempt_count"] < state["max_attempts"]):
-        return "repair"
-    return "finalize"
+    if (state.get("infrastructure_failure") or state.get("terminal_reason") or not candidate.failure
+            or (candidate.verification or {}).get("status") == "error"
+            or state["attempt_count"] >= state["max_attempts"]):
+        return "finalize"
+    reference = state.get("reference")
+    if reference and (
+        not reference.settings.auto_repair or monotonic() >= state["sandbox_deadline"]
+        or state["llm_request_count"] + 2 > reference.settings.max_llm_calls
+        or (candidate.differential and (
+            candidate.differential.status != "regression_detected"
+            or not _repair_feedback(state)["differential_counterexamples"]
+        ))
+    ):
+        return "finalize"
+    return "repair"
 
 
 def finalize_node(state: MigrationState) -> dict:
     best = state.get("best")
-    infra = state.get("infrastructure_failure")
+    infra = state.get("terminal_reason") or state.get("infrastructure_failure")
     reason = infra or (best.failure if best else state.get("candidate", Candidate("", 0)).failure)
+    reference = state.get("reference")
+    current = state.get("candidate")
+    if reference and current and current.failure and not infra and reference.settings.auto_repair:
+        if state["llm_request_count"] + 2 > reference.settings.max_llm_calls:
+            reason = "The remaining model budget could not support another proposal and review."
+        elif monotonic() >= state["sandbox_deadline"]:
+            reason = "The global sandbox deadline expired before repair could continue."
     valid = best is not None and best.validation is not None and best.validation.syntax_valid is True
     if valid and best.verdict == "approve" and not reason:
         status = "completed"
@@ -202,7 +308,7 @@ def build_graph():
     for name, node in (
         ("retrieve", retrieve_node), ("propose", propose_node), ("validate", validate_node),
         ("critique", critique_node), ("verify", verify_node), ("remember", remember_node),
-        ("repair", repair_node), ("finalize", finalize_node),
+        ("differential", differential_node), ("repair", repair_node), ("finalize", finalize_node),
     ):
         graph.add_node(name, node)
 
@@ -222,7 +328,11 @@ def build_graph():
         "critique", lambda state: "remember" if state.get("infrastructure_failure") or state["candidate"].failure
         else "verify", ["remember", "verify"],
     )
-    graph.add_edge("verify", "remember")
+    graph.add_conditional_edges(
+        "verify", lambda state: "differential" if state.get("reference") and not state.get("infrastructure_failure")
+        and not state["candidate"].failure else "remember", ["differential", "remember"],
+    )
+    graph.add_edge("differential", "remember")
     graph.add_conditional_edges("remember", route_after_remember, ["repair", "finalize"])
     graph.add_edge("finalize", END)
     return graph.compile()
@@ -232,16 +342,24 @@ migration_graph = build_graph()
 
 
 def run_migration(source_code: str, language: str, findings: list[dict],
-                  repo_id: str | None = None, tests: str | None = None) -> dict:
-    max_attempts = _attempt_budget()
-    result = migration_graph.invoke(
-        {"source_code": source_code, "language": language, "findings": findings,
-         "repo_id": repo_id or "", "tests": tests, "max_attempts": max_attempts},
-        config={"recursion_limit": 6 * max_attempts + 4},
-    )
+                  repo_id: str | None = None, tests: str | None = None, *,
+                  reference: Reference | None = None, sandbox_deadline: float | None = None,
+                  initial_llm_calls: int = 0) -> dict:
+    max_attempts = reference.settings.max_attempts if reference and reference.settings.max_attempts else _attempt_budget()
+    initial = {"source_code": source_code, "language": language, "findings": findings,
+               "repo_id": repo_id or "", "tests": tests, "max_attempts": max_attempts}
+    if reference:
+        initial.update(reference=reference, llm_request_count=initial_llm_calls,
+                       sandbox_deadline=sandbox_deadline or monotonic() + reference.settings.max_sandbox_s)
+    result = migration_graph.invoke(initial, config={"recursion_limit": 7 * max_attempts + 5})
     best = result.get("best")
     validation = best.validation if best else None
+    report = best.differential if best else None
+    if reference and report is None:
+        report = verify_candidate(reference, result["final_code"], deadline=0).model_copy(update={"status": "skipped"})
     return {
+        "differential": report, "repair_history": result.get("history", ()),
+        "resolved_findings": validation.resolved if validation else [],
         "final_code": result["final_code"], "explanation": result["explanation"],
         "revisions": result["revision_count"], "migration_status": result["migration_status"],
         "failure_reason": result["failure_reason"],

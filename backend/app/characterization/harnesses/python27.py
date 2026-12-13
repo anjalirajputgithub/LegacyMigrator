@@ -91,13 +91,22 @@ def run(request):
         try:
             with open("original.py", "rb") as source:
                 eval(compile(source.read(), "original.py", "exec"), namespace)
-            function = namespace[request["function"]]
-            if not callable(function):
-                raise TypeError("Original binding is not callable.")
         except Exception:
-            return {"status": "error", "detail": "The Python module or function could not be loaded."}
+            return {"status": "error", "detail": "The Python module could not be loaded."}
+        function = namespace.get(request["function"])
+        if not callable(function):
+            return {"status": "missing_entrypoint", "detail": "The function binding is absent or not callable."}
         try:
             value = function(*request["arguments"])
+        except SystemExit as error:
+            code = error.code
+            if code is None:
+                code = 0
+            elif isinstance(code, INTEGERS):
+                code = code % 256
+            else:
+                code = 1
+            return {"status": "exited", "exit_code": code}
         except Exception as error:
             message = TEXT(error)
             category = type(error).__name__
@@ -118,8 +127,9 @@ def run(request):
 
 
 if __name__ == "__main__":
-    if sys.version_info[:2] != (2, 7):
-        message = '{"status":"infrastructure_error","detail":"The configured image must run Python 2.7."}'
+    version = (3,) if sys.argv[1:] == ["3"] else (2, 7)
+    if sys.version_info[:len(version)] != version:
+        message = '{"status":"infrastructure_error","detail":"The configured Python image has the wrong runtime version."}'
     else:
         with open("request.json", "r") as request_file:
             request = json.load(request_file)

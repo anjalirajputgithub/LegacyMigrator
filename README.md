@@ -70,6 +70,7 @@ When tests are supplied, Python uses `unittest` with `from solution import ...`;
 | --- | --- |
 | `GET /health` | Check the API process |
 | `POST /analyze` | Return detected rules for `code` and `language` |
+| `POST /verify/differential` | Replay characterization cases against a migrated candidate |
 | `POST /characterize` | Capture original Python 2 or Node-compatible legacy JavaScript behavior using generated inputs |
 | `POST /migrate` | Migrate one file. Accepts `code`, `language`, optional `repo_id` and optional `tests` |
 | `POST /index` | Replace the style index for a `repo_id` with an array of `{path, content}` files |
@@ -114,3 +115,9 @@ python -m pytest -q -m docker -rs
 The offline tests use mocked inference, in-memory Qdrant, and deterministic hash embeddings. Docker-marked tests require resource controls and the configured Python sandbox image. Additional feature phases are tracked separately from [the Phase 5 spec](specs/005-migration-reliability/spec.md).
 
 To include the Python 2 characterization integration tests, explicitly enable that runtime and preload its image. On PowerShell, run `$env:CHARACTERIZATION_ENABLE_PYTHON2 = '1'` before the Docker test command. The Docker tests include a separate runtime preflight and explain when an image or resource control is unavailable.
+
+## Phase 7 differential verification
+
+Replay Phase 6 characterization inputs against candidates using the configured Python 3 or Node sandbox. Add `differential_verification` to `POST /migrate` to require this evidence and enable bounded counterexample-driven repair. Supported cases can be compared without user-written tests. The report uses `equivalent_on_tested_inputs` for a complete observed match and includes explicit limits and exclusions.
+
+See [the differential guide](docs/differential.md) for API contracts, Mermaid diagrams, comparison rules, metrics, and runnable Python division and JavaScript coercion demonstrations.

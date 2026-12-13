@@ -1,0 +1,36 @@
+{
+  "python": {
+    "original": "python2.py", "bad": "python3_bad.py", "good": "python3_good.py",
+    "cases": [
+      ["divide", [5, 2], "mismatched", "matched"],
+      ["divide", [-5, 2], "mismatched", "matched"],
+      ["divide", [5.0, 2], "matched", "matched"],
+      ["divide", [5, 0], "mismatched", "matched"],
+      ["long_value", ["9007199254740993"], "mismatched", "matched"],
+      ["sequence", [3], "unsupported", "matched"],
+      ["label", ["café"], "mismatched", "matched"],
+      ["raw", ["hello"], "mismatched", "matched"],
+      ["dictionary_keys", [{"y": 1, "x": 2}], "unsupported", "matched"],
+      ["lookup", [{}, "x"], "mismatched", "matched"],
+      ["boundary", [50], "mismatched", "matched"],
+      ["guarded", [4, 0], "mismatched", "matched"],
+      ["stateful", [], "unsupported", "unsupported"],
+      ["changing", [], "nondeterministic", "nondeterministic"]
+    ]
+  },
+  "javascript": {
+    "original": "es5.js", "bad": "js_bad.js", "good": "js_good.js",
+    "cases": [
+      ["coerces", ["1"], "mismatched", "matched"],
+      ["nullish", [], "mismatched", "matched"],
+      ["scope", [true], "mismatched", "matched"],
+      ["hoisted", [], "mismatched", "matched"],
+      ["closure", [4], "mismatched", "matched"],
+      ["binding", [2], "unsupported", "unsupported"],
+      ["plus", [3, "2"], "mismatched", "matched"],
+      ["shapes", [3], "mismatched", "matched"],
+      ["exception", [], "mismatched", "matched"],
+      ["render", ["#widget"], "unsupported", "unsupported"]
+    ]
+  }
+}

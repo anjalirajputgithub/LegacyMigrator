@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, Field
 
 from app.characterization.models import Dataset, Options
+from app.differential.models import Attempt, Report, Settings
 
 
 def _utf8_text(value: str) -> str:
@@ -48,7 +49,19 @@ class AnalyzeResponse(BaseModel):
     findings: list[Finding]
 
 
+class DifferentialRequest(Settings):
+    language: Literal["python", "javascript"]
+    original_code: Utf8Text | None = Field(None, min_length=1, max_length=50_000)
+    source_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
+    migrated_code: Utf8Text = Field(min_length=1, max_length=50_000)
+    dataset: Dataset | None = None
+    characterization: Options | None = None
+
+
 class MigrateRequest(BaseModel):
+    differential_verification: Settings | None = Field(
+        None, description="Require candidate behavior checks using a local characterization dataset or original capture.",
+    )
     characterization: Options | None = Field(
         None, description="Capture original-code behavior before migration using these options.",
     )
@@ -81,6 +94,31 @@ class Verification(BaseModel):
     output: str = ""
 
 
+class MigrationEvidence(BaseModel):
+    source_sha256: str
+    migrated_sha256: str
+    original_findings: list[Finding]
+    resolved_findings: list[Finding]
+    remaining_findings: list[Finding]
+    introduced_findings: list[Finding]
+    syntax_valid: bool | None
+    reviewer_verdict: str | None
+    unit_test_status: str
+    characterization_status: str
+    characterization_id: str | None
+    characterization_cases: int
+    differential_status: str
+    match_rate: float | None
+    holdout_status: str
+    remaining_counterexamples: int
+    candidate_attempts: int
+    repair_attempts: int
+    llm_request_count: int
+    duration_s: float
+    limitations: tuple[str, ...]
+    final_decision: str
+
+
 class MigrateResponse(BaseModel):
     language: str
     original_code: str
@@ -106,3 +144,6 @@ class MigrateResponse(BaseModel):
     llm_request_count: int = 0
     migration_duration_s: float = 0
     characterization: Dataset | None = None
+    differential: Report | None = None
+    repair_history: tuple[Attempt, ...] = ()
+    evidence: MigrationEvidence | None = None

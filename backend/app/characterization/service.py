@@ -1,7 +1,6 @@
 """Orchestrate bounded observations and retain datasets outside the migration graph."""
 
 from collections import Counter
-from hashlib import sha256
 import json
 import logging
 import os
@@ -15,7 +14,7 @@ from app.agent.llm import get_llm
 from app.characterization.discovery import discover
 from app.characterization.executor import DockerExecutor, runtime_info
 from app.characterization.input_generator import generate, input_key
-from app.characterization.models import Case, Dataset, InputSuggestions, Options, source_hash
+from app.characterization.models import Case, Dataset, InputSuggestions, Options, case_identifier, source_hash
 from app.metrics import record_characterization
 
 logger = logging.getLogger(__name__)
@@ -129,10 +128,9 @@ def characterize(source: str, language: str, options: Options, *, executor=None)
                 stop_for_infrastructure = True
                 stopped = "Remaining inputs were skipped because the sandbox runtime could not start."
                 issues.append(outcome["detail"])
-        identifier = json.dumps([digest, runtime.id, options.seed, row.function, input_key(row.arguments)],
-                                ensure_ascii=False, separators=(",", ":"))
+        identifier = case_identifier(digest, runtime.id, options.seed, row.function, input_key(row.arguments))
         cases.append(Case(
-            id=sha256(identifier.encode()).hexdigest(), source_sha256=digest, runtime=runtime.id, seed=options.seed,
+            id=identifier, source_sha256=digest, runtime=runtime.id, seed=options.seed,
             **row.model_dump(), **outcome,
         ))
 

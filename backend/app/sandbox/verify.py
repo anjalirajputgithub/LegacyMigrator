@@ -11,12 +11,13 @@ def skipped_verification(message: str) -> dict:
             "duration_s": None, "output": message}
 
 
-def verify_migration(language: str, code: str, tests: str | None, sandbox=None) -> dict:
+def verify_migration(language: str, code: str, tests: str | None, sandbox=None, *, timeout_s: float | None = None) -> dict:
     if not tests or not tests.strip():
         return skipped_verification("No tests supplied. The migration is unverified.")
 
     try:
-        run = (sandbox or get_sandbox()).run_tests(language, code, tests)
+        options = {} if timeout_s is None else {"timeout_s": timeout_s}
+        run = (sandbox or get_sandbox()).run_tests(language, code, tests, **options)
     except Exception:
         return {**skipped_verification("Sandbox execution could not start or complete."), "status": "error"}
 

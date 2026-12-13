@@ -65,7 +65,7 @@ class RunResult:
 
 
 class Sandbox(Protocol):
-    def run_tests(self, language: str, code: str, tests: str) -> RunResult: ...
+    def run_tests(self, language: str, code: str, tests: str, *, timeout_s: float | None = None) -> RunResult: ...
 
 
 # ---------- pure helpers (unit-testable without Docker) ----------
@@ -237,14 +237,15 @@ class DockerSandbox:
             raise ValueError("Sandbox concurrency must be between 1 and 8.")
         self._slots = threading.BoundedSemaphore(slots)
 
-    def run_tests(self, language: str, code: str, tests: str) -> RunResult:
+    def run_tests(self, language: str, code: str, tests: str, *, timeout_s: float | None = None) -> RunResult:
         if language not in IMAGES:
             return RunResult("error", "Unsupported sandbox language.")
         if len(code) > MAX_CODE_CHARS or len(tests) > MAX_TEST_CHARS:
             return RunResult("error", "Code or tests exceed sandbox input limits.")
 
         image = IMAGES[language]
-        raw = self._run(image, build_script(language), {CODE_FILE[language]: code, TEST_FILE[language]: tests})
+        raw = self._run(image, build_script(language), {CODE_FILE[language]: code, TEST_FILE[language]: tests},
+                        timeout_s=timeout_s)
         if raw.exit_code is None:
             return raw
         return classify(language, raw.exit_code, raw.output, image, raw.duration_s)
@@ -255,6 +256,8 @@ class DockerSandbox:
             if not python2_enabled():
                 return RunResult("error", "Legacy Python 2 execution is disabled.")
             image, extension, command = python2_image(), "py", "python -B harness.py"
+        elif runtime == "python3":
+            image, extension, command = IMAGES["python"], "py", "python -B harness.py 3"
         elif runtime == "node":
             image, extension, command = IMAGES["javascript"], "js", "node harness.cjs"
         else:

@@ -56,16 +56,25 @@ function run(request, source) {
   };
   const context = vm.createContext({ console: { log: record, info: record, warn() {}, error() {} } });
   const objectPrototype = vm.runInContext("Object.prototype", context);
-  let fn, args;
+  const parseArgs = vm.runInContext("JSON.parse", context);
+  // A modern const/let declaration is a lexical binding, not a context property.
+  // Resolve only a validated identifier, never a caller-provided expression.
+  const name = request.function;
+  const lookup = () => {
+    if (!/^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u.test(name)) return undefined;
+    try { return vm.runInContext(name, context); } catch (_) { return undefined; }
+  };
+  const initialBinding = lookup();
+  let args;
   try {
     vm.runInContext(source, context, { filename: "original.js" });
-    fn = context[request.function];
-    if (typeof fn !== "function") throw new Error("Binding is not callable.");
-    context.__lm_input_json = JSON.stringify(request.arguments);
-    args = vm.runInContext("JSON.parse(__lm_input_json)", context);
-    delete context.__lm_input_json;
+    args = parseArgs(JSON.stringify(request.arguments));
   } catch (_) {
-    return { status: "error", detail: "The JavaScript module or function could not be loaded." };
+    return { status: "error", detail: "The JavaScript module or arguments could not be loaded." };
+  }
+  const fn = lookup();
+  if (typeof fn !== "function" || fn === initialBinding) {
+    return { status: "missing_entrypoint", detail: "The function binding is absent or not callable." };
   }
 
   try {
