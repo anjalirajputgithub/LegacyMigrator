@@ -1,0 +1,305 @@
+{
+  "repository_id": "3199d121565e4644864000d33f986d0a",
+  "run_id": "bc551e4a7f2a4ef584d6ab5bf4e71995",
+  "source_sha256": "40fbff456870f3b68cda06d91879388946e16a18712813faf2c23152d4be60fa",
+  "candidate_sha256": "ba1739ec2bda7fbf312fbddbde7b479a4fe6d1d4d10387a352c5e66eefc9c779",
+  "status": "needs_review",
+  "analysis": {
+    "repository_id": "3199d121565e4644864000d33f986d0a",
+    "source_sha256": "40fbff456870f3b68cda06d91879388946e16a18712813faf2c23152d4be60fa",
+    "total_files": 2,
+    "supported_source_files": 2,
+    "files_requiring_migration": [
+      "pricing.cjs"
+    ],
+    "files_without_detected_issues": [
+      "receipt.cjs"
+    ],
+    "unsupported_files": [],
+    "excluded": [],
+    "files": [
+      {
+        "path": "pricing.cjs",
+        "language": "javascript",
+        "kind": "source",
+        "findings": [
+          {
+            "line": 2,
+            "rule_id": "legacy-var",
+            "severity": "warning",
+            "message": "Use of 'var' -- migrate to let/const",
+            "snippet": "one = 1"
+          },
+          {
+            "line": 3,
+            "rule_id": "loose-equality",
+            "severity": "warning",
+            "message": "'==' used -- migrate to strict '===' to avoid type coercion bugs",
+            "snippet": "value == one"
+          }
+        ],
+        "semantic_review": [],
+        "exports": {
+          "eligible": "(value)"
+        },
+        "module_format": "commonjs",
+        "syntax_valid": true
+      },
+      {
+        "path": "receipt.cjs",
+        "language": "javascript",
+        "kind": "source",
+        "findings": [],
+        "semantic_review": [],
+        "exports": {
+          "receipt": "(value)"
+        },
+        "module_format": "commonjs",
+        "syntax_valid": true
+      }
+    ],
+    "dependencies": [
+      {
+        "source": "receipt.cjs",
+        "reference": "./pricing.cjs",
+        "target": "pricing.cjs",
+        "import_type": "require",
+        "symbols": [
+          "eligible"
+        ],
+        "bindings": [
+          "eligible"
+        ],
+        "line": 1,
+        "status": "local",
+        "reason": null
+      }
+    ],
+    "impacts": [
+      {
+        "path": "pricing.cjs",
+        "direct_dependents": [
+          "receipt.cjs"
+        ],
+        "transitive_dependents": [
+          "receipt.cjs"
+        ],
+        "cycle": false,
+        "risk": "medium",
+        "reasons": [
+          "Public bindings have downstream consumers.",
+          "Has detected legacy or semantic review findings.",
+          "No statically linked test module was found."
+        ]
+      },
+      {
+        "path": "receipt.cjs",
+        "direct_dependents": [],
+        "transitive_dependents": [],
+        "cycle": false,
+        "risk": "low",
+        "reasons": [
+          "No statically linked test module was found."
+        ]
+      }
+    ],
+    "findings_by_language": {
+      "javascript": 2
+    },
+    "findings_by_rule": {
+      "legacy-var": 1,
+      "loose-equality": 1
+    },
+    "findings_by_severity": {
+      "warning": 2
+    },
+    "manifests": [],
+    "duration_s": 0.0069
+  },
+  "plan": {
+    "schema_version": 1,
+    "repository_id": "3199d121565e4644864000d33f986d0a",
+    "source_sha256": "40fbff456870f3b68cda06d91879388946e16a18712813faf2c23152d4be60fa",
+    "plan_id": "ad215a3154054e718a268798eef5222635f38dedb3a1f984f7687499c491d6cb",
+    "batches": [
+      {
+        "id": 1,
+        "files": [
+          "pricing.cjs"
+        ],
+        "migrate": [
+          "pricing.cjs"
+        ],
+        "depends_on": [],
+        "cyclic": false
+      },
+      {
+        "id": 2,
+        "files": [
+          "receipt.cjs"
+        ],
+        "migrate": [],
+        "depends_on": [
+          1
+        ],
+        "cyclic": false
+      }
+    ],
+    "order": [
+      "pricing.cjs",
+      "receipt.cjs"
+    ],
+    "parallel_layers": [
+      [
+        1
+      ],
+      [
+        2
+      ]
+    ],
+    "migration_files": [
+      "pricing.cjs"
+    ],
+    "affected_files": [
+      "pricing.cjs",
+      "receipt.cjs"
+    ],
+    "cycles": [],
+    "dependencies": [
+      {
+        "source": "receipt.cjs",
+        "reference": "./pricing.cjs",
+        "target": "pricing.cjs",
+        "import_type": "require",
+        "symbols": [
+          "eligible"
+        ],
+        "bindings": [
+          "eligible"
+        ],
+        "line": 1,
+        "status": "local",
+        "reason": null
+      }
+    ],
+    "impacts": [
+      {
+        "path": "pricing.cjs",
+        "direct_dependents": [
+          "receipt.cjs"
+        ],
+        "transitive_dependents": [
+          "receipt.cjs"
+        ],
+        "cycle": false,
+        "risk": "medium",
+        "reasons": [
+          "Public bindings have downstream consumers.",
+          "Has detected legacy or semantic review findings.",
+          "No statically linked test module was found."
+        ]
+      },
+      {
+        "path": "receipt.cjs",
+        "direct_dependents": [],
+        "transitive_dependents": [],
+        "cycle": false,
+        "risk": "low",
+        "reasons": [
+          "No statically linked test module was found."
+        ]
+      }
+    ],
+    "workload": {
+      "files": 1,
+      "affected": 2,
+      "legacy_findings": 2,
+      "dependency_edges": 1
+    },
+    "required_verification": [
+      "Target syntax and stable module interfaces",
+      "Applicable repository tests and original behavior replay"
+    ],
+    "warnings": []
+  },
+  "files": [
+    {
+      "path": "pricing.cjs",
+      "status": "migrated",
+      "detail": "File checks passed; repository evidence is reported separately.",
+      "findings_before": 2,
+      "findings_after": 0,
+      "resolved_findings": [
+        {
+          "line": 2,
+          "rule_id": "legacy-var",
+          "severity": "warning",
+          "message": "Use of 'var' -- migrate to let/const",
+          "snippet": "one = 1"
+        },
+        {
+          "line": 3,
+          "rule_id": "loose-equality",
+          "severity": "warning",
+          "message": "'==' used -- migrate to strict '===' to avoid type coercion bugs",
+          "snippet": "value == one"
+        }
+      ],
+      "remaining_findings": [],
+      "syntax_valid": true,
+      "reviewer_verdict": "approve",
+      "interface_changes": [],
+      "llm_requests": 2,
+      "file_verification": "unverified"
+    },
+    {
+      "path": "receipt.cjs",
+      "status": "unchanged",
+      "detail": "No planned edit.",
+      "findings_before": 0,
+      "findings_after": 0,
+      "resolved_findings": [],
+      "remaining_findings": [],
+      "syntax_valid": null,
+      "reviewer_verdict": null,
+      "interface_changes": [],
+      "llm_requests": 0,
+      "file_verification": null
+    }
+  ],
+  "modified_files": [
+    "pricing.cjs"
+  ],
+  "unchanged_files": [
+    "receipt.cjs"
+  ],
+  "verification": {
+    "status": "skipped",
+    "tests": {},
+    "entrypoints": {},
+    "issues": [
+      "Changed files without completed linked verification: pricing.cjs"
+    ],
+    "comparisons": 0,
+    "regressions": 0,
+    "heldout_failed": false,
+    "infrastructure_errors": 0,
+    "covered_files": [],
+    "counterexamples": [],
+    "duration_s": 0.0001
+  },
+  "repair_history": [],
+  "limitations": [
+    "Static resolution is conservative. Repository comparisons cover captured inputs and observable outputs only.",
+    "Test files and manifests remain unchanged. No external packages are installed into the sandbox."
+  ],
+  "duration_s": 0.1472,
+  "llm_requests": 2,
+  "artifacts": {
+    "patch": "11bee2ce66d14b68a26efc1a2daa14c8",
+    "archive": "b4a11382fdfb4619ae5f577d1e5eb83c",
+    "json": "18ed9ba3d9654e8aa26afe0022f39b2d",
+    "markdown": "070862086a744c28b7ebc60b8350b58b",
+    "characterization": "12bd69c8c4304ba8bb4498783ee10e34"
+  }
+}

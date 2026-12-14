@@ -1,6 +1,6 @@
 # LegacyMigrator
 
-LegacyMigrator analyzes one legacy JavaScript or Python file, proposes a modernization, and checks the candidate before returning it. It uses Tree-sitter, FastAPI, a LangGraph workflow, Groq inference, optional Qdrant style context, Docker test verification, and SQLite metrics.
+LegacyMigrator analyzes legacy JavaScript and Python code, proposes modernizations, and checks candidates before returning them. You can submit a single file or a small repository. It uses Tree-sitter, FastAPI, a LangGraph workflow, Groq inference, optional Qdrant style context, Docker test verification, and SQLite metrics.
 
 ## Run locally
 
@@ -38,6 +38,19 @@ For sandbox verification, preload the configured images:
 docker pull python:3.12-slim
 docker pull node:20-slim
 ```
+
+## Repository migration
+
+Phase 8 accepts a bounded ZIP or a collection of relative file paths. It plans edits in dependency order, tests the candidate against captured original behaviour and exports a ZIP, Git patch and evidence reports. See the [repository API, architecture and runtime guide](docs/repository.md) for details.
+
+With the API running locally, run these from the root in PowerShell. Set `CHARACTERIZATION_ENABLE_PYTHON2=1` for the Python demo and preload the three sandbox images listed in the guide.
+
+```powershell
+.\.venv\Scripts\python.exe .\examples\run_repository_demo.py python --output .\demo-python
+.\.venv\Scripts\python.exe .\examples\run_repository_demo.py javascript --output .\demo-js
+```
+
+Add `--plan-only` to demonstrate upload, scanning and planning without Docker or Groq.
 
 ## Migration workflow
 

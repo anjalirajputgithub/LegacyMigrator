@@ -1,7 +1,9 @@
 """Python 2.7-compatible runner. Entry point is invoked only by Docker."""
 
 import base64
+import importlib
 import json
+import os
 import sys
 
 try:
@@ -98,8 +100,17 @@ def run(request, describe_lazy=False):
     try:
         namespace = {"__name__": "__legacy_characterization__"}
         try:
-            with open("original.py", "rb") as source:
-                eval(compile(source.read(), "original.py", "exec"), namespace)
+            if "repository_entry" in request:
+                root, name = request["repository_entry"]
+                sys.path.insert(0, os.path.abspath(os.path.join("repo", root)))
+                sys.path.insert(1, os.path.abspath("repo"))
+                namespace = vars(importlib.import_module(name))
+            else:
+                with open("original.py", "rb") as source:
+                    eval(compile(source.read(), "original.py", "exec"), namespace)
+        except ImportError:
+            return {"status": "missing_entrypoint" if request.get("target") else "unsupported",
+                    "detail": "A Python repository dependency could not be loaded."}
         except Exception:
             return {"status": "error", "detail": "The Python module could not be loaded."}
         function = namespace.get(request["function"])

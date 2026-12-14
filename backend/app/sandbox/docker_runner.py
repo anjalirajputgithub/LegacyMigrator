@@ -78,11 +78,11 @@ def python2_image() -> str:
     return os.environ.get("SANDBOX_PYTHON2_IMAGE", "python:2.7.18-slim")
 
 
-def make_tar(files: dict[str, str]) -> bytes:
+def make_tar(files: dict[str, str | bytes]) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
         for name, content in files.items():
-            data = content.encode()
+            data = content.encode() if isinstance(content, str) else content
             info = tarfile.TarInfo(name)
             info.size = len(data)
             info.mode = 0o644
@@ -275,7 +275,48 @@ class DockerSandbox:
                              exit_code=raw.exit_code, duration_s=raw.duration_s)
         return raw
 
-    def _run(self, image: str, script: str, files: dict[str, str], *, timeout_s: float | None = None) -> RunResult:
+    def run_repository(self, runtime: str, files: dict[str, bytes], timeout_s: float, *,
+                       harness: str | None = None, request: str | None = None) -> RunResult:
+        from app.repository.ingestion import MAX_FILES, MAX_TOTAL_BYTES, configured_limit, safe_path
+
+        if (len(files) > configured_limit("MAX_FILES", MAX_FILES)
+                or sum(map(len, files.values())) > configured_limit("MAX_TOTAL_BYTES", MAX_TOTAL_BYTES)):
+            return RunResult("error", "Repository payload exceeds isolated execution limits.")
+        payload = {f"repo/{safe_path(path)}": data for path, data in files.items()}
+        if runtime == "python2.7":
+            if not python2_enabled():
+                return RunResult("error", "Legacy Python 2 execution is disabled.")
+            image, runner, module = python2_image(), "python -B harness.py", "harness.py"
+        elif runtime == "python3":
+            image, runner, module = IMAGES["python"], "python -B harness.py 3", "harness.py"
+        elif runtime == "node":
+            image, runner, module = IMAGES["javascript"], "node harness.cjs", "harness.cjs"
+        else:
+            return RunResult("error", "Unsupported repository runtime.")
+
+        script = "mkdir -p /tmp/work && tar -x -f - -C /tmp/work && cd /tmp/work && "
+        if harness is not None:
+            if not request or len(request.encode("utf-8")) > 10_000:
+                return RunResult("error", "Repository case exceeds the argument limit.")
+            payload.update({module: harness, "request.json": request})
+            raw = self._run(image, script + "exec " + runner, payload, timeout_s=timeout_s)
+            if raw.exit_code in (125, 126, 127) or (
+                raw.exit_code and any(marker in raw.output for marker in _DOCKER_DOWN_MARKERS)
+            ):
+                return RunResult("error", "The approved repository runtime image could not start.",
+                                 exit_code=raw.exit_code, duration_s=raw.duration_s)
+            return raw
+
+        if runtime == "python2.7":
+            return RunResult("error", "Repository unit tests use the target runtime.")
+        runner = "python -B -m unittest discover -v" if runtime == "python3" else "node --test --test-reporter=tap"
+        raw = self._run(image, script + "cd repo && exec " + runner, payload, timeout_s=timeout_s)
+        if raw.exit_code is None:
+            return raw
+        language = "python" if runtime == "python3" else "javascript"
+        return classify(language, raw.exit_code, raw.output, image, raw.duration_s)
+
+    def _run(self, image: str, script: str, files: dict[str, str | bytes], *, timeout_s: float | None = None) -> RunResult:
         started = time.monotonic()
         limit = self.timeout_s if timeout_s is None else min(self.timeout_s, timeout_s)
         name = f"legacy-sandbox-{uuid.uuid4().hex[:12]}"

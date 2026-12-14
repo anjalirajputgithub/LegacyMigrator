@@ -80,6 +80,19 @@ def _connect() -> sqlite3.Connection:
                 unsupported_cases INTEGER NOT NULL,
                 skipped_cases INTEGER NOT NULL
             )""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS repository_migration_runs (
+                run_id TEXT PRIMARY KEY, created_at TEXT NOT NULL, status TEXT NOT NULL,
+                verification TEXT NOT NULL, source_files INTEGER NOT NULL, planned_files INTEGER NOT NULL,
+                changed_files INTEGER NOT NULL, findings_before INTEGER NOT NULL, findings_after INTEGER NOT NULL,
+                dependency_edges INTEGER NOT NULL, cycles INTEGER NOT NULL, regression_cases INTEGER NOT NULL,
+                repair_attempts INTEGER NOT NULL, successful_repairs INTEGER NOT NULL,
+                unsupported_dependencies INTEGER NOT NULL, infrastructure_errors INTEGER NOT NULL,
+                llm_requests INTEGER NOT NULL, duration_s REAL NOT NULL
+            )""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS repository_migration_files (
+                run_id TEXT NOT NULL, status TEXT NOT NULL, findings_before INTEGER NOT NULL,
+                findings_after INTEGER, llm_requests INTEGER NOT NULL
+            )""")
             existing = {row[1] for row in conn.execute("PRAGMA table_info(migrations)")}
             for name, column_type in OUTCOME_COLUMNS.items():
                 if name not in existing:
@@ -229,14 +242,53 @@ def _differential_stats(conn):
     return result
 
 
+def record_repository(report):
+    with closing(_connect()) as conn, conn:
+        conn.execute("""INSERT INTO repository_migration_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
+            report.run_id, datetime.now(timezone.utc).isoformat(), report.status, report.verification.status,
+            report.analysis.supported_source_files, len(report.plan.migration_files), len(report.modified_files),
+            sum(report.analysis.findings_by_rule.values()),
+            sum(item.findings_after if item.status == "migrated" and item.findings_after is not None else item.findings_before
+                for item in report.files),
+            report.plan.workload["dependency_edges"], len(report.plan.cycles),
+            max([report.verification.regressions, *(finding["regressions"] for item in report.repair_history
+                for finding in (item["before_verification"], item["verification"]) if finding)]),
+            len(report.repair_history), sum(item["status"] == "accepted" for item in report.repair_history),
+            sum(edge.status in {"external", "unresolved", "dynamic"} for edge in report.analysis.dependencies),
+            report.verification.infrastructure_errors + sum(item.status == "infrastructure_error" for item in report.files),
+            report.llm_requests, report.duration_s,
+        ))
+        conn.executemany("INSERT INTO repository_migration_files VALUES (?,?,?,?,?)", [
+            (report.run_id, item.status, item.findings_before, item.findings_after, item.llm_requests)
+            for item in report.files
+        ])
+
+
+def _repository_stats(conn):
+    rows = list(conn.execute("SELECT * FROM repository_migration_runs"))
+    counts = Counter(row["status"] for row in rows)
+    verification = Counter(row["verification"] for row in rows)
+    files = dict(conn.execute("SELECT status, COUNT(*) FROM repository_migration_files GROUP BY status").fetchall())
+    totals = {key: sum(row[key] for row in rows) for key in (
+        "source_files", "planned_files", "changed_files", "findings_before", "findings_after", "dependency_edges",
+        "cycles", "regression_cases", "repair_attempts", "successful_repairs", "unsupported_dependencies",
+        "infrastructure_errors", "llm_requests",
+    )}
+    return {"attempts": len(rows), "outcomes": dict(counts), "verification": dict(verification),
+            "file_outcomes": files, **totals, "duration_s": sum(row["duration_s"] for row in rows),
+            "migration_rate": _rate(totals["changed_files"], totals["planned_files"]),
+            "repair_success_rate": _rate(totals["successful_repairs"], totals["repair_attempts"])}
+
+
 def summary() -> dict:
     with closing(_connect()) as conn:
         conn.row_factory = sqlite3.Row
         rows = list(conn.execute("SELECT * FROM migrations"))
         characterization = _characterization_stats(conn)
         differential = _differential_stats(conn)
+        repository = _repository_stats(conn)
     languages = defaultdict(list)
     for row in rows:
         languages[row["language"]].append(row)
     return {**_stats(rows), "by_language": {name: _stats(group) for name, group in sorted(languages.items())},
-            "characterization": characterization, "differential": differential}
+            "characterization": characterization, "differential": differential, "repository": repository}

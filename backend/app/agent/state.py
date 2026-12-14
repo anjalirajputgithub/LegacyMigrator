@@ -61,6 +61,11 @@ class MigrationState(TypedDict, total=False):
     next_trigger: str
     terminal_reason: str
     initial_candidate: str
+    max_llm_calls: int
+    dependency_context: str
+    rag_exclude: frozenset[str]
+    repository_repair: str
+    previous_repository_candidate: str
 
 
 @dataclass(frozen=True)

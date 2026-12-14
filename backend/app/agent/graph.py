@@ -60,24 +60,26 @@ def retrieve_node(state: MigrationState) -> dict:
     }
     if state.get("repo_id"):
         try:
-            updates["context"] = format_context(retrieve_context(state["repo_id"], state["source_code"]))
+            hits = retrieve_context(state["repo_id"], state["source_code"])
+            updates["context"] = format_context([hit for hit in hits if hit.get("file_path") not in state.get("rag_exclude", ())])
         except Exception:
             logger.warning("Context retrieval failed, continuing without repository context.")
     return updates
 
 
 def _messages(system: str, state: MigrationState, **fields) -> list:
+    dependency_context = ({"dependency_context": state["dependency_context"]}
+                          if state.get("dependency_context") else {})
     return [SystemMessage(content=system), HumanMessage(content=prompt_data(
-        language=state["language"], original_source=state["source_code"],
-        findings=format_findings(state["findings"]), repository_context=state["context"], **fields,
+        language=state["language"], original_source=state["source_code"], findings=format_findings(state["findings"]),
+        **dependency_context, repository_context=state["context"], **fields,
     ))]
 
 
 def _budget_failure(state: MigrationState) -> str | None:
-    reference = state.get("reference")
-    if reference and state["llm_request_count"] >= reference.settings.max_llm_calls:
+    if state.get("max_llm_calls") is not None and state["llm_request_count"] >= state["max_llm_calls"]:
         return "The global model request budget was exhausted."
-    if reference and monotonic() >= state["sandbox_deadline"]:
+    if "sandbox_deadline" in state and monotonic() >= state["sandbox_deadline"]:
         return "The global sandbox deadline expired."
     return None
 
@@ -118,6 +120,10 @@ def _generate(state: MigrationState, instructions: str, **feedback) -> dict:
 def propose_node(state: MigrationState) -> dict:
     if "initial_candidate" in state:
         return {"attempt_count": 1, "candidate": Candidate(state["initial_candidate"], 1, seeded=True)}
+    if state.get("repository_repair"):
+        return _generate(state, REPAIR_SYSTEM_PROMPT,
+                         previous_candidate=state["previous_repository_candidate"],
+                         repository_verification_feedback=state["repository_repair"])
     return _generate(state, PROPOSE_SYSTEM_PROMPT)
 
 
@@ -210,7 +216,7 @@ def critique_node(state: MigrationState) -> dict:
 def verify_node(state: MigrationState) -> dict:
     candidate = state["candidate"]
     options = {}
-    if state.get("reference"):
+    if "sandbox_deadline" in state:
         remaining = state["sandbox_deadline"] - monotonic()
         if remaining <= 0:
             return {"infrastructure_failure": "The global sandbox deadline expired."}
@@ -276,6 +282,10 @@ def route_after_remember(state: MigrationState) -> str:
     if (state.get("infrastructure_failure") or state.get("terminal_reason") or not candidate.failure
             or (candidate.verification or {}).get("status") == "error"
             or state["attempt_count"] >= state["max_attempts"]):
+        return "finalize"
+    if state.get("max_llm_calls") is not None and state["llm_request_count"] + 2 > state["max_llm_calls"]:
+        return "finalize"
+    if "sandbox_deadline" in state and monotonic() >= state["sandbox_deadline"]:
         return "finalize"
     reference = state.get("reference")
     if reference and (
@@ -366,12 +376,25 @@ def run_migration(source_code: str, language: str, findings: list[dict],
                   repo_id: str | None = None, tests: str | None = None, *,
                   reference: Reference | None = None, sandbox_deadline: float | None = None,
                   initial_llm_calls: int = 0, initial_candidate: str | None = None,
-                  on_attempt: Callable[[AttemptEvidence], None] | None = None) -> dict:
-    max_attempts = reference.settings.max_attempts if reference and reference.settings.max_attempts else _attempt_budget()
+                  on_attempt: Callable[[AttemptEvidence], None] | None = None,
+                  dependency_context: str = "", rag_exclude: frozenset[str] = frozenset(),
+                  max_candidate_attempts: int | None = None, max_llm_calls: int | None = None,
+                  repository_repair: str = "", previous_repository_candidate: str = "") -> dict:
+    max_attempts = max_candidate_attempts or (
+        reference.settings.max_attempts if reference and reference.settings.max_attempts else _attempt_budget()
+    )
     initial = {"source_code": source_code, "language": language, "findings": findings,
                "repo_id": repo_id or "", "tests": tests, "max_attempts": max_attempts}
+    if sandbox_deadline is not None:
+        initial["sandbox_deadline"] = sandbox_deadline
+    if max_llm_calls is not None:
+        initial["max_llm_calls"] = max_llm_calls
+    if dependency_context or repository_repair or rag_exclude:
+        initial.update(dependency_context=dependency_context, rag_exclude=rag_exclude,
+                       repository_repair=repository_repair, previous_repository_candidate=previous_repository_candidate)
     if reference:
         initial.update(reference=reference, llm_request_count=initial_llm_calls,
+                       max_llm_calls=reference.settings.max_llm_calls,
                        sandbox_deadline=sandbox_deadline or monotonic() + reference.settings.max_sandbox_s)
     if initial_candidate is not None:
         if reference is None or not initial_candidate.strip() or len(initial_candidate) > MAX_CANDIDATE_CHARS:
@@ -396,6 +419,7 @@ def run_migration(source_code: str, language: str, findings: list[dict],
     if reference and report is None:
         report = verify_candidate(reference, result["final_code"], deadline=0).model_copy(update={"status": "skipped"})
     return {
+        "infrastructure_failure": bool(result.get("infrastructure_failure")),
         "differential": report, "repair_history": result.get("history", ()),
         "resolved_findings": validation.resolved if validation else [],
         "final_code": result["final_code"], "explanation": result["explanation"],

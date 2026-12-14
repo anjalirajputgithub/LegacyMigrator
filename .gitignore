@@ -44,3 +44,6 @@ Desktop.ini
 
 # Local original-code observations
 /backend/data/characterizations/
+
+# Local repository snapshots and migration artifacts
+/backend/data/repositories/
