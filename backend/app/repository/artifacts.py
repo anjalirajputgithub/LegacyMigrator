@@ -36,12 +36,17 @@ def markdown_report(report):
     lines = [
         "# Repository migration", "", f"Outcome **{report.status}**.",
         f"Verification **{facts.status}**.", "",
+        f"Decision: {escape(report.termination_reason)}",
+        f"Repair stopped: {escape(report.repair_stop_reason)}", "",
         f"Original snapshot `{report.source_sha256}`", f"Candidate snapshot `{report.candidate_sha256}`", "",
         f"- Files analyzed {report.analysis.total_files}",
         f"- Resolved file changes {len(report.modified_files)}",
         f"- Unchanged files {len(report.unchanged_files)}",
         f"- Local dependency edges {report.plan.workload['dependency_edges']}",
         f"- LLM requests {report.llm_requests}",
+        f"- File-level repairs {report.file_repair_attempts}",
+        f"- Repository-level repairs {report.repository_repair_attempts}",
+        f"- Remaining repository repair budget {report.remaining_repair_budget}",
         f"- Duration {report.duration_s:.3f} seconds",
         "", "## Migration plan", "",
     ]
@@ -58,8 +63,15 @@ def markdown_report(report):
         lines.extend("  - " + escape(change) for change in item.interface_changes)
     lines.extend(["", "## Verification", "", f"- Compared cases {facts.comparisons}",
                   f"- Regression cases {facts.regressions}", f"- Held-out failure {facts.heldout_failed}"])
+    lines.extend(f"- {name.replace('_', ' ')} {value}"
+                 for counts in (report.characterization_counts, report.comparison_counts) for name, value in counts.items())
     lines.extend(f"- {name} tests · {item['status']}" for name, item in facts.tests.items())
-    lines.extend(f"- `{path}` comparison · {item['status']}" for path, item in facts.entrypoints.items())
+    for path, item in facts.entrypoints.items():
+        lines.append(f"- `{path}` comparison · {item['status']}")
+        for case in item.get("cases", ()):
+            if case["status"] not in {"matched", "mismatched"}:
+                detail = case.get("detail") or "No comparable observation."
+                lines.append(f"  - Case `{case['case_id']}` · {case['status']} · {escape(detail)}")
     for item in facts.counterexamples:
         lines.append(f"- `{item['source_file']}` · case `{item['case_id']}` · "
                      f"{escape(item['difference']['detail'])}. See JSON for observed values.")

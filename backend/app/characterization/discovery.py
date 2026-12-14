@@ -250,7 +250,7 @@ def _evidence(body, parameters, language):
     return hints, conditions, boundaries, constants
 
 
-def discover(source: str, language: str, maximum: int, *, repository_bindings=(), repository_nodes=(), repository=False) -> tuple[list[Function], list[str], bool]:
+def discover(source: str, language: str, maximum: int, *, repository_bindings=(), repository_nodes=(), repository=False, repository_exports=None) -> tuple[list[Function], list[str], bool]:
     _, parser = get_lang_and_parser(language)
     tree = parser.parse(source.encode("utf-8"))
     if tree.root_node.has_error:
@@ -263,6 +263,10 @@ def discover(source: str, language: str, maximum: int, *, repository_bindings=()
         if binding:
             entries.append((_text(binding), node))
     for node in tree.root_node.named_children:
+        if repository_exports and node.start_byte in repository_exports:
+            value = node.named_children[0].child_by_field_name("right")
+            entries.append((repository_exports[node.start_byte], value))
+            continue
         if node.start_byte in repository_nodes:
             continue
         if repository and language == "javascript" and node.type == "export_statement":

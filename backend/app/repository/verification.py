@@ -10,8 +10,9 @@ import networkx as nx
 
 from app.characterization.discovery import discover
 from app.characterization.executor import Capture, _harness, candidate_runtime, capture_result
-from app.characterization.models import Options
+from app.characterization.models import Dataset, Options
 from app.characterization.service import characterize
+from app.differential.counterexamples import select
 from app.differential.reference import Reference, prepare_reference
 from app.differential.service import verify_candidate
 from app.differential.models import Settings
@@ -87,6 +88,7 @@ class Oracle:
     references: tuple[tuple[str, Reference], ...]
     issues: tuple[str, ...]
     infrastructure_errors: int = 0
+    datasets: tuple[tuple[str, Dataset], ...] = ()
 
 
 def _discovery(source, file, edges):
@@ -94,6 +96,7 @@ def _discovery(source, file, edges):
     imports = {edge.line for edge in edges if edge.status in {"local", "stdlib"}}
     bindings = {name for edge in edges if edge.status in {"local", "stdlib"} for name in edge.bindings if name != "*"}
     ignored = []
+    direct_exports = {}
     for node in syntax.named_children:
         if node.type in {"import_statement", "import_from_statement"} and node.start_point[0] + 1 in imports:
             ignored.append(node.start_byte)
@@ -111,11 +114,15 @@ def _discovery(source, file, edges):
         if node.type == "expression_statement" and node.named_children:
             expr = node.named_children[0]
             left = re.sub(r"\s+", "", text(expr.child_by_field_name("left")))
-            if expr.type == "assignment_expression" and re.fullmatch(r"(module\.exports|exports)(\.\w+)?", left):
+            if expr.type == "assignment_expression" and re.fullmatch(r"(module\.exports|exports)(\.[$\w]+)?", left):
                 ignored.append(node.start_byte)
+                value = expr.child_by_field_name("right")
+                if value and value.type in {"function_expression", "arrow_function"} and left != "module.exports":
+                    direct_exports[node.start_byte] = left.rsplit(".", 1)[-1]
 
     functions, issues, truncated = discover(
         source, file.language, 8, repository_bindings=bindings, repository_nodes=ignored, repository=True,
+        repository_exports=direct_exports,
     )
     if file.language == "javascript":
         functions = [function for function in functions if file.module_format in {"esm", "commonjs"} and function.name in file.exports]
@@ -142,7 +149,7 @@ def capture_original(snapshot: Snapshot, analysis, plan, options, deadline) -> O
     paths = [path for path in plan.affected_files if path in graph and files[path].kind in {"source", "package"}]
     paths.sort(key=lambda path: (-len(nx.descendants(graph, path)), path))
     remaining = options.max_differential_cases
-    references, issues = [], []
+    references, issues, datasets = [], [], []
     infrastructure = 0
     if len(paths) > _MAX_ENTRIES:
         issues.append("Dependency-aware characterization selected at most four entry files.")
@@ -164,6 +171,7 @@ def capture_original(snapshot: Snapshot, analysis, plan, options, deadline) -> O
                            max_duration_s=min(60, deadline - monotonic()), max_functions=8)
         executor = RepositoryExecutor(snapshot.files, path)
         data = characterize(source, file.language, settings, executor=executor, discovered=discovered, persist=False)
+        datasets.append((path, data))
         infrastructure += executor.infrastructure_errors
         if executor.infrastructure_errors:
             issues.extend(f"{path}: {issue}" for issue in data.issues)
@@ -177,7 +185,14 @@ def capture_original(snapshot: Snapshot, analysis, plan, options, deadline) -> O
         reference = prepare_reference(data, data.source_sha256, file.language, "captured",
                                       Settings(max_cases=slots, max_sandbox_s=options.max_execution_s))
         references.append((path, reference))
-    return Oracle(snapshot.source_sha256, tuple(references), tuple(issues), infrastructure)
+    return Oracle(snapshot.source_sha256, tuple(references), tuple(issues), infrastructure, tuple(datasets))
+
+
+def _entrypoint_examples(cases, settings):
+    # Group before deduplication so identical mismatch shapes in different partitions
+    # cannot suppress visible evidence. The coordinator filters prompts separately.
+    return (*select(tuple(case for case in cases if case.partition == "visible"), settings),
+            *select(tuple(case for case in cases if case.partition == "holdout"), settings))
 
 
 def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, oracle, deadline) -> Verification:
@@ -213,6 +228,7 @@ def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, or
                 run = get_sandbox().run_repository(candidate_runtime(language).id, candidate, deadline - monotonic())
             except (OSError, ValueError):
                 tests[language] = {"status": "error", "paths": paths}
+                issues.append(f"{language} repository test sandbox could not start.")
                 infrastructure += 1
                 continue
             tests[language] = redact({"status": run.status, "paths": paths, "tests_run": run.tests_run,
@@ -227,7 +243,7 @@ def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, or
         for path, reference in oracle.references:
             result = verify_candidate(reference, candidate[path].decode("utf-8"), deadline=deadline,
                                       executor=RepositoryExecutor(candidate, path, target=True))
-            entries[path] = redact(result.model_dump(mode="json", exclude={"cases", "counterexamples"}))
+            entries[path] = redact(result.model_dump(mode="json", exclude={"counterexamples"}))
             dependencies = sorted(nx.descendants(graph, path))
             comparisons += result.matched_cases + result.mismatched_cases
             regressions += result.mismatched_cases
@@ -237,7 +253,7 @@ def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, or
                 covered.update((path, *dependencies))
             else:
                 issues.append(f"{path} differential verification: {result.status}.")
-            for case in result.counterexamples[:4]:
+            for case in _entrypoint_examples(result.cases, reference.settings):
                 counterexamples.append(redact({"source_file": path, "dependencies": dependencies,
                                                **case.model_dump(mode="json")}))
     if changed and options.differential_verification and not comparisons:
@@ -253,7 +269,7 @@ def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, or
         status = "regression_detected"
     elif infrastructure and not supported:
         status = "error"
-    elif supported and not issues and not failing:
+    elif supported and not issues and not failing and not infrastructure:
         status = "verified_on_tested_behaviour"
     elif supported or failing:
         status = "partial"
@@ -263,5 +279,5 @@ def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, or
         status = "skipped"
     return Verification(status=status, tests=tests, entrypoints=entries, issues=tuple(dict.fromkeys(issues)),
                         comparisons=comparisons, regressions=regressions, heldout_failed=heldout_failed,
-                        infrastructure_errors=infrastructure, covered_files=tuple(sorted(covered)), counterexamples=tuple(counterexamples[:12]),
+                        infrastructure_errors=infrastructure, covered_files=tuple(sorted(covered)), counterexamples=tuple(sorted(counterexamples, key=lambda case: case["partition"] != "visible")[:12]),
                         duration_s=round(monotonic() - start, 4))

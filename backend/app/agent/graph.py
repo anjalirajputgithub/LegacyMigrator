@@ -161,8 +161,10 @@ def _repair_feedback(state: MigrationState) -> dict:
 
 
 def repair_node(state: MigrationState) -> dict:
-    return _generate(state, REPAIR_SYSTEM_PROMPT, previous_candidate=state["candidate"].code,
-                     **_repair_feedback(state))
+    feedback = _repair_feedback(state)
+    if state.get("repository_repair"):
+        feedback["repository_verification_feedback"] = state["repository_repair"]
+    return _generate(state, REPAIR_SYSTEM_PROMPT, previous_candidate=state["candidate"].code, **feedback)
 
 
 def validate_node(state: MigrationState) -> dict:
@@ -397,7 +399,7 @@ def run_migration(source_code: str, language: str, findings: list[dict],
                        max_llm_calls=reference.settings.max_llm_calls,
                        sandbox_deadline=sandbox_deadline or monotonic() + reference.settings.max_sandbox_s)
     if initial_candidate is not None:
-        if reference is None or not initial_candidate.strip() or len(initial_candidate) > MAX_CANDIDATE_CHARS:
+        if (reference is None and not dependency_context) or not initial_candidate.strip() or len(initial_candidate) > MAX_CANDIDATE_CHARS:
             raise ValueError("A controlled initial candidate requires bounded source and a differential reference.")
         initial_candidate.encode("utf-8")
         initial["initial_candidate"] = initial_candidate

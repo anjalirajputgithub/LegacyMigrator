@@ -151,3 +151,34 @@ Unsupported cases include browser and jQuery execution, arbitrary module loaders
 The merged Phase 7 baseline passed 139 offline tests. The Phase 8 offline suite passed 158 tests. Both Phase 8 plan-only HTTP demonstrations completed. The sample Git patch passed `git apply --check` and applied to a separate copy of the CommonJS fixture.
 
 The Docker suite collected 24 tests, including six Phase 8 tests. All 24 skipped because the available daemon did not expose memory, swap, CPU or process limits. The Python 2.7 and Node 20 images were also absent from this host. Both live API demo requests produced `needs_review` reports, with zero model requests and zero executed differential comparisons. Groq credentials were absent. Python 2 was disabled in the demo server. The JavaScript request recorded the Docker resource-control error. Real Docker execution and live model repair remain to be demonstrated on a configured local machine.
+
+## Diagnose a stopped repository run
+
+The demo prints the final migration decision, the repository repair stop reason, and separate counts for file-level and repository-level repair. `report.json` gives each comparison's input, expected and actual observations, exception or return type, partition, execution time and exit status. It also records file-level syntax and interface failures. Original datasets, including files with incomplete capture, are in `original-observations.json`.
+
+If all proposed changes fail file checks or staging, the candidate ZIP contains the original snapshot and target-runtime replay is skipped. Running the original Python 2 bytes under Python 3 can expose a real interpreter difference. A difference from that run cannot be attributed to a migration candidate. Compare the original and candidate hashes and inspect the file outcomes when reading older reports.
+
+The repository repair budget defaults to one attempt. It is distinct from file-level attempts, with a shared deadline and total model-call budget. A repair requires a staged candidate and visible evidence linked to its changes. Held-out failure, sandbox infrastructure failure, exhausted budgets, and oversized feedback each have a reported stop reason. Incomplete capture or replay preserves the partial verification result. A staged repair only replaces the current candidate when the required replay and tests pass.
+
+### Controlled seed with live Groq
+
+Run these commands from the repository root in PowerShell. Set `GROQ_API_KEY` in the root `.env`. For the trusted Python fixture also set `CHARACTERIZATION_ENABLE_PYTHON2=1`. Docker must advertise memory, swap, CPU and PID limits.
+
+```powershell
+docker pull python:2.7.18-slim
+docker pull python:3.12-slim
+docker pull node:20-slim
+.\.venv\Scripts\python.exe .\examples\run_repository_demo.py python --controlled-seed --output .\controlled-python
+.\.venv\Scripts\python.exe .\examples\run_repository_demo.py javascript --controlled-seed --output .\controlled-js
+```
+
+This command runs locally in-process. It captures original behavior in Docker, then applies a known bad initial proposal to a staged snapshot. Python's seed changes division behavior through checkout and receipt. JavaScript's seed changes coercion through the CommonJS consumer. Groq generates and reviews any repaired code. A verified result requires a subsequent reviewed candidate. The public API has no candidate-injection parameter. The Docker integration tests use the same workflow with deterministic model responses.
+
+Use a new output directory to retain the original Windows evidence. If a binary upload is unavailable, make text copies of the reports for attachment.
+
+```powershell
+Copy-Item .\demo-python\report.json .\phase8-python-report.txt
+Copy-Item .\demo-js\report.json .\phase8-js-report.txt
+Copy-Item .\demo-python\original-observations.json .\phase8-python-observations.txt
+Copy-Item .\demo-js\original-observations.json .\phase8-js-observations.txt
+```

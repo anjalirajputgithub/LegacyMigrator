@@ -44,7 +44,7 @@ def execute_migration(request: MigrateRequest, *, initial_candidate: str | None 
                       on_attempt: Callable[[AttemptEvidence], None] | None = None,
                       repository: RepositoryContext | None = None) -> MigrateResponse:
     """Use the HTTP migration flow with optional process-local diagnostics for developer demos."""
-    if (initial_candidate is not None or on_attempt is not None) and request.differential_verification is None:
+    if (initial_candidate is not None or on_attempt is not None) and request.differential_verification is None and repository is None:
         raise ValueError("Developer attempt tracing requires differential verification.")
     start = monotonic()
     try:

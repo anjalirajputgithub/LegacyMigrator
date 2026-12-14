@@ -141,6 +141,8 @@ class FileOutcome(Model):
     interface_changes: tuple[str, ...] = ()
     llm_requests: int = 0
     file_verification: str | None = None
+    syntax_errors: tuple[str, ...] = ()
+    file_repair_attempts: int = 0
 
 
 class Verification(Model):
@@ -174,3 +176,11 @@ class Report(Model):
     duration_s: float
     llm_requests: int
     artifacts: dict[str, str]
+    characterization_counts: dict[str, int] = Field(default_factory=dict)
+    comparison_counts: dict[str, int] = Field(default_factory=dict)
+    file_repair_attempts: int = 0
+    repository_repair_attempts: int = 0
+    remaining_repair_budget: int = 0
+    termination_reason: str = ""
+    repair_stop_reason: str = ""
+    proposal_origin: Literal["autonomous", "controlled_seed"] = "autonomous"

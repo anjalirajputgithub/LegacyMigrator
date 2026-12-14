@@ -56,7 +56,7 @@ def workflow(language):
                              for file in sorted(directory.rglob("*")) if file.suffix in {".py", ".cjs"}])
     analysis = analyze_snapshot("a" * 32, snapshot)
     plan = create_plan(analysis)
-    settings = MigrationOptions(max_execution_s=240, max_differential_cases=9 if language == "python" else 6)
+    settings = MigrationOptions(max_execution_s=240, max_differential_cases=9)
     return snapshot, analysis, plan, settings
 
 
@@ -80,13 +80,15 @@ def test_repository_repair_with_controlled_llm(runtime, monkeypatch):
     path, wrong, correct, entry = CASES[runtime]
     snapshot, analysis, plan, settings = workflow(runtime)
     llm = Mock()
-    llm.invoke.side_effect = [Mock(content=wrong), Mock(content=correct)]
+    llm.invoke.side_effect = [Mock(content=correct)]
     llm.with_structured_output.return_value.invoke.return_value = Mock(verdict="approve", critique="Reviewed.")
     monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
-    output = migrate_snapshot(snapshot, analysis, plan, settings)
+    output = migrate_snapshot(snapshot, analysis, plan, settings, controlled_seed=(path, wrong))
     report = output.report
     assert report.status == "completed", report.model_dump()
-    assert report.llm_requests == 4 and output.candidate[path] == correct.encode()
+    assert report.llm_requests == 2 and output.candidate[path].decode().rstrip("\r\n") == correct.rstrip("\r\n")
+    assert report.proposal_origin == "controlled_seed" and report.repository_repair_attempts == 1
+    assert report.remaining_repair_budget == 0
     [repair] = report.repair_history
     assert repair["before_verification"]["status"] == "regression_detected"
     assert repair["verification"]["entrypoints"][entry]["status"] == "equivalent_on_tested_inputs"

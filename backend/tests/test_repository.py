@@ -296,3 +296,133 @@ def test_repository_replay_uses_same_inputs_and_complete_snapshot(monkeypatch):
     replayed = sorted((path, json.dumps(args)) for target, path, args in calls if target)
     assert original == replayed and len(original) == 12
     assert snapshot.files["util.cjs"] != candidate["util.cjs"]
+
+
+def test_rejected_proposal_does_not_verify_original_as_migrated(monkeypatch):
+    from types import SimpleNamespace
+    from app.repository.models import MigrationOptions
+    from app.repository.orchestrator import migrate_snapshot
+    from app.repository.verification import Oracle
+
+    snapshot = ingest_files(files(**{"pricing.py": "def price(a,b): return a / b"}))
+    analysis = analyze_snapshot("a" * 32, snapshot)
+    monkeypatch.setattr("app.repository.orchestrator.execute_migration", lambda *args, **kwargs: SimpleNamespace(
+        migration_status="needs_review", failure_reason="Reviewer unavailable.", infrastructure_failure=True,
+        llm_request_count=1, syntax_valid=True, reviewer_verdict=None, findings_after=0,
+        verification=SimpleNamespace(status="skipped"), repair_count=0, syntax_errors=[],
+    ))
+    monkeypatch.setattr("app.repository.orchestrator.capture_original",
+                        lambda *args: Oracle(snapshot.source_sha256, (), ()))
+    def unexpected_replay(*args):
+        pytest.fail("Rejected proposal left no staged candidate to verify.")
+    monkeypatch.setattr("app.repository.orchestrator.verify_repository", unexpected_replay)
+    result = migrate_snapshot(snapshot, analysis, create_plan(analysis), MigrationOptions())
+    assert result.candidate == snapshot.files
+    assert result.report.status == "needs_review"
+    assert result.report.verification.status == "skipped"
+    assert "No candidate" in result.report.repair_stop_reason
+    assert result.report.llm_requests == 1
+
+
+def test_replay_preserves_visible_evidence_when_holdout_has_same_mismatch():
+    from app.characterization.models import Observation
+    from app.differential.models import CaseResult, Difference, Settings
+    from app.repository.verification import _entrypoint_examples
+
+    expected = Observation.model_validate({"kind": "returned", "result": {"type": "bool", "value": True},
+                                          "stdout": "", "stdout_encoding": "utf-8"})
+    actual = expected.model_copy(update={"result": expected.result.model_copy(update={"value": False})})
+    first = CaseResult(case_id="held", function="f", arguments=("hidden",), partition="holdout",
+                       status="mismatched", expected=expected, actual=actual,
+                       difference=Difference(category="return_value_mismatch", path="$", detail="Mismatch."))
+    second = first.model_copy(update={"case_id": "visible", "arguments": ("public",), "partition": "visible"})
+    examples = _entrypoint_examples((first, second), Settings())
+    assert {case.case_id for case in examples} == {"held", "visible"}
+
+
+def test_commonjs_direct_named_function_is_discoverable():
+    from app.repository.verification import _discovery
+
+    source = "exports.quote = function (amount) { return amount * 2; };"
+    snapshot = ingest_files(files(**{"pricing.cjs": source}))
+    analysis = analyze_snapshot("a" * 32, snapshot)
+    functions, issues, truncated = _discovery(source, analysis.files[0], analysis.dependencies)
+    assert not issues and not truncated
+    assert [(item.name, item.supported) for item in functions] == [("quote", True)]
+
+
+@pytest.mark.parametrize(("scenario", "attempts", "stop"), [
+    ("fixed", 1, "passed"),
+    ("persistent", 2, "budget"),
+    ("holdout", 0, "held-out"),
+    ("infrastructure", 0, "infrastructure"),
+])
+def test_developer_seed_exercises_repository_repair_routing(monkeypatch, scenario, attempts, stop):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.characterization.executor import MARKER
+    from app.repository.models import MigrationOptions
+    from app.repository.orchestrator import migrate_snapshot
+    from app.sandbox.docker_runner import RunResult
+
+    original = "function score(x) { var n = 1; return x + n; }\nmodule.exports = {score};\n"
+    seed = original.replace("var n = 1", "const n = 2")
+    correction = original.replace("var n = 1", "const n = 1")
+    snapshot = ingest_files(files(**{
+        "util.cjs": original,
+        "app.cjs": "const {score} = require('./util.cjs');\nfunction app(x) { return score(x); }\nmodule.exports = {app};",
+    }))
+    analysis = analyze_snapshot("a" * 32, snapshot)
+    plan = create_plan(analysis)
+    llm = Mock()
+    llm.invoke.return_value = Mock(content=correction if scenario == "fixed" else seed)
+    llm.with_structured_output.return_value.invoke.return_value = SimpleNamespace(verdict="approve", critique="Approved.")
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **_: llm)
+    monkeypatch.setattr("app.agent.graph.check_syntax", lambda *args: [])
+    def run(runtime, payload, timeout, *, harness, request):
+        data = json.loads(request)
+        if data["target"] and scenario == "infrastructure":
+            return RunResult("error", "Sandbox runtime unavailable.")
+        regresses = payload["util.cjs"].strip() == seed.encode().strip()
+        expected = {"kind": "returned", "result": {"type": "bool", "value": not regresses},
+                    "stdout": "", "stdout_encoding": "utf-8"}
+        return RunResult("passed", MARKER + json.dumps({"status": "observed", "observation": expected}), exit_code=0)
+    monkeypatch.setattr("app.repository.verification.get_sandbox", lambda: SimpleNamespace(run_repository=run))
+    result = migrate_snapshot(snapshot, analysis, plan,
+        MigrationOptions(max_differential_cases=8 if scenario == "holdout" else 6, max_repository_repairs=2,
+                         max_llm_requests=4, repository_tests=False), controlled_seed=("util.cjs", seed))
+    report = result.report
+    assert report.repository_repair_attempts == attempts == len(report.repair_history)
+    assert report.remaining_repair_budget == 2 - attempts
+    assert stop in report.repair_stop_reason
+    assert llm.invoke.call_count == attempts
+    assert report.llm_requests == attempts * 2
+    assert result.report.status == ("completed" if scenario == "fixed" else "needs_review")
+    assert snapshot.files["util.cjs"] == original.encode()
+    if attempts:
+        prompt = json.loads(llm.invoke.call_args.args[0][-1].content)
+        feedback = json.loads(prompt["repository_verification_feedback"])
+        assert prompt["previous_candidate"].rstrip() == seed.rstrip() and prompt["original_source"] == original
+        assert all(case["partition"] == "visible" for case in feedback["visible_counterexamples"])
+
+
+def test_repository_test_start_failure_is_explained(monkeypatch):
+    from time import monotonic
+    from types import SimpleNamespace
+
+    from app.repository.models import MigrationOptions
+    from app.repository.verification import Oracle, verify_repository
+
+    snapshot = ingest_files(files(**{"lib.py": "def price(a,b): return a/b", "test_lib.py": "import lib"}))
+    analysis = analyze_snapshot("a" * 32, snapshot)
+
+    def unavailable(*args):
+        raise OSError("unavailable")
+
+    monkeypatch.setattr("app.repository.verification.get_sandbox", lambda: SimpleNamespace(run_repository=unavailable))
+    result = verify_repository(snapshot, {**snapshot.files, "lib.py": b"def price(a,b): return a//b"}, analysis,
+        create_plan(analysis), MigrationOptions(), Oracle(snapshot.source_sha256, (), ()), monotonic() + 10)
+    assert result.status == "error" and result.infrastructure_errors == 1
+    assert "python repository test sandbox could not start." in result.issues
