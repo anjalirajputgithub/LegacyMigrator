@@ -132,21 +132,24 @@ class DockerExecutor:
                                                                request, timeout_s)
         except (OSError, ValueError):
             return Capture("infrastructure_error", detail="The approved sandbox runtime could not start.")
-        common = {"exit_code": raw.exit_code, "duration_s": raw.duration_s}
-        if raw.status == "timeout":
-            return Capture("timeout", detail="Original execution timed out.", **common)
-        if raw.status == "error":
-            return Capture("infrastructure_error", detail=safe_diagnostic(raw.output, 300), **common)
-        if raw.status != "passed" or raw.exit_code != 0:
-            return Capture("error", detail="Original execution exited without a complete observation.", **common)
-        try:
-            status, observation, detail = _parse(raw.output, allow_type_only=runtime.id == "python3")
-        except (ValueError, RecursionError):
-            return Capture("error", detail="Original execution produced an invalid observation.", **common)
-        if status == "exited":
-            return Capture(status, exit_code=int(detail), duration_s=raw.duration_s)
-        return Capture(status, observation, detail=detail, **common)
+        return capture_result(raw, runtime)
 
+
+def capture_result(raw, runtime: RuntimeInfo) -> Capture:
+    common = {"exit_code": raw.exit_code, "duration_s": raw.duration_s}
+    if raw.status == "timeout":
+        return Capture("timeout", detail="Original execution timed out.", **common)
+    if raw.status == "error":
+        return Capture("infrastructure_error", detail=safe_diagnostic(raw.output, 300), **common)
+    if raw.status != "passed" or raw.exit_code != 0:
+        return Capture("error", detail="Original execution exited without a complete observation.", **common)
+    try:
+        status, observation, detail = _parse(raw.output, allow_type_only=runtime.id == "python3")
+    except (ValueError, RecursionError):
+        return Capture("error", detail="Original execution produced an invalid observation.", **common)
+    if status == "exited":
+        return Capture(status, exit_code=int(detail), duration_s=raw.duration_s)
+    return Capture(status, observation, detail=detail, **common)
 
 def candidate_runtime(language: str) -> RuntimeInfo:
     if language == "python":

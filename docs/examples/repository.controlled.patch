@@ -1,0 +1,11 @@
+--- a/pricing.cjs
++++ b/pricing.cjs
+@@ -1,5 +1,4 @@
+ function eligible(value) {
+-    var one = 1;
+-    return value == one;
++    return Number(value) === 1;
+ }
+-module.exports = { eligible };
++module.exports = { eligible };
+\ No newline at end of file

@@ -2,6 +2,8 @@
 
 const fs = require("node:fs");
 const vm = require("node:vm");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 const { formatWithOptions } = require("node:util");
 
 const MARKER = "LM_CHARACTERIZATION_V1 ";
@@ -45,7 +47,7 @@ function tagged(value, objectPrototype, depth = 0) {
   return { type: "object", value: members };
 }
 
-function run(request, source) {
+function captureOutput() {
   let stdout = "";
   let overflow = false;
   const record = (...args) => {
@@ -54,7 +56,12 @@ function run(request, source) {
     overflow = Buffer.byteLength(stdout) + Buffer.byteLength(line) > LIMIT;
     if (!overflow) stdout += line;
   };
-  const context = vm.createContext({ console: { log: record, info: record, warn() {}, error() {} } });
+  return { record, snapshot: () => ({ stdout, overflow }) };
+}
+
+function run(request, source) {
+  const output = captureOutput();
+  const context = vm.createContext({ console: { log: output.record, info: output.record, warn() {}, error() {} } });
   const objectPrototype = vm.runInContext("Object.prototype", context);
   const parseArgs = vm.runInContext("JSON.parse", context);
   // A modern const/let declaration is a lexical binding, not a context property.
@@ -77,10 +84,15 @@ function run(request, source) {
     return { status: "missing_entrypoint", detail: "The function binding is absent or not callable." };
   }
 
+  return observe(fn, args, objectPrototype, output);
+}
+
+function observe(fn, args, objectPrototype, output) {
   try {
     let value, error, raised = false;
     try { value = Reflect.apply(fn, undefined, args); }
     catch (err) { error = err; raised = true; }
+    const { stdout, overflow } = output.snapshot();
     if (overflow) throw new Unsupported("Standard output exceeds the capture limit.");
     const observation = { stdout, stdout_encoding: "utf-8" };
     if (raised) {
@@ -99,14 +111,45 @@ function run(request, source) {
   }
 }
 
-if (require.main === module) {
+async function runRepository(request) {
+  const output = captureOutput();
+  const old = global.console;
+  global.console = { log: output.record, info: output.record, warn() {}, error() {} };
+  try {
+    const root = path.resolve("repo");
+    const entry = path.resolve(root, request.repository_entry);
+    if (!entry.startsWith(root + path.sep)) return { status: "error", detail: "Invalid repository entrypoint." };
+    let loaded;
+    try {
+      loaded = await import(pathToFileURL(entry).href);
+    } catch (error) {
+      const missing = error && ["MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND"].includes(error.code);
+      return { status: missing ? (request.target ? "missing_entrypoint" : "unsupported") : "error",
+        detail: missing ? "A repository module dependency was unavailable." : "The repository entry module could not be loaded." };
+    }
+    const name = request.function;
+    const fn = Object.hasOwn(loaded, name) ? loaded[name] : (
+      loaded.default && Object.hasOwn(loaded.default, name) ? loaded.default[name] : undefined
+    );
+    if (typeof fn !== "function") {
+      return { status: "missing_entrypoint", detail: "The repository export is missing or not callable." };
+    }
+    return observe(fn, request.arguments, Object.prototype, output);
+  } finally {
+    global.console = old;
+  }
+}
+
+async function main() {
   let message;
   if (Number(process.versions.node.split(".")[0]) < 20) {
     message = '{"status":"infrastructure_error","detail":"The configured image must run Node.js 20 or newer."}';
   } else {
     const request = JSON.parse(fs.readFileSync("request.json", "utf8"));
-    const source = fs.readFileSync("original.js", "utf8");
-    message = JSON.stringify(run(request, source));
+    const outcome = request.repository_entry
+      ? await runRepository(request)
+      : run(request, fs.readFileSync("original.js", "utf8"));
+    message = JSON.stringify(outcome);
   }
   if (Buffer.byteLength(message) > 14000) {
     message = '{"status":"unsupported","detail":"Serialized observation exceeds the capture limit."}';
@@ -114,4 +157,5 @@ if (require.main === module) {
   process.stdout.write(MARKER + message + "\n");
 }
 
+if (require.main === module) main();
 module.exports = { tagged };

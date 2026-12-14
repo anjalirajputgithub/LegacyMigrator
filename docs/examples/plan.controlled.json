@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "repository_id": "3199d121565e4644864000d33f986d0a",
+  "source_sha256": "40fbff456870f3b68cda06d91879388946e16a18712813faf2c23152d4be60fa",
+  "plan_id": "ad215a3154054e718a268798eef5222635f38dedb3a1f984f7687499c491d6cb",
+  "batches": [
+    {
+      "id": 1,
+      "files": [
+        "pricing.cjs"
+      ],
+      "migrate": [
+        "pricing.cjs"
+      ],
+      "depends_on": [],
+      "cyclic": false
+    },
+    {
+      "id": 2,
+      "files": [
+        "receipt.cjs"
+      ],
+      "migrate": [],
+      "depends_on": [
+        1
+      ],
+      "cyclic": false
+    }
+  ],
+  "order": [
+    "pricing.cjs",
+    "receipt.cjs"
+  ],
+  "parallel_layers": [
+    [
+      1
+    ],
+    [
+      2
+    ]
+  ],
+  "migration_files": [
+    "pricing.cjs"
+  ],
+  "affected_files": [
+    "pricing.cjs",
+    "receipt.cjs"
+  ],
+  "cycles": [],
+  "dependencies": [
+    {
+      "source": "receipt.cjs",
+      "reference": "./pricing.cjs",
+      "target": "pricing.cjs",
+      "import_type": "require",
+      "symbols": [
+        "eligible"
+      ],
+      "bindings": [
+        "eligible"
+      ],
+      "line": 1,
+      "status": "local",
+      "reason": null
+    }
+  ],
+  "impacts": [
+    {
+      "path": "pricing.cjs",
+      "direct_dependents": [
+        "receipt.cjs"
+      ],
+      "transitive_dependents": [
+        "receipt.cjs"
+      ],
+      "cycle": false,
+      "risk": "medium",
+      "reasons": [
+        "Public bindings have downstream consumers.",
+        "Has detected legacy or semantic review findings.",
+        "No statically linked test module was found."
+      ]
+    },
+    {
+      "path": "receipt.cjs",
+      "direct_dependents": [],
+      "transitive_dependents": [],
+      "cycle": false,
+      "risk": "low",
+      "reasons": [
+        "No statically linked test module was found."
+      ]
+    }
+  ],
+  "workload": {
+    "files": 1,
+    "affected": 2,
+    "legacy_findings": 2,
+    "dependency_edges": 1
+  },
+  "required_verification": [
+    "Target syntax and stable module interfaces",
+    "Applicable repository tests and original behavior replay"
+  ],
+  "warnings": []
+}

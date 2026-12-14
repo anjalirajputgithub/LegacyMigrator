@@ -250,7 +250,7 @@ def _evidence(body, parameters, language):
     return hints, conditions, boundaries, constants
 
 
-def discover(source: str, language: str, maximum: int) -> tuple[list[Function], list[str], bool]:
+def discover(source: str, language: str, maximum: int, *, repository_bindings=(), repository_nodes=(), repository=False) -> tuple[list[Function], list[str], bool]:
     _, parser = get_lang_and_parser(language)
     tree = parser.parse(source.encode("utf-8"))
     if tree.root_node.has_error:
@@ -263,6 +263,13 @@ def discover(source: str, language: str, maximum: int) -> tuple[list[Function], 
         if binding:
             entries.append((_text(binding), node))
     for node in tree.root_node.named_children:
+        if node.start_byte in repository_nodes:
+            continue
+        if repository and language == "javascript" and node.type == "export_statement":
+            declaration = node.child_by_field_name("declaration")
+            if declaration is None:
+                continue
+            node = declaration
         if node.type in {"comment", "hash_bang_line"}:
             continue
         if node.type == "expression_statement" and (
@@ -328,7 +335,7 @@ def discover(source: str, language: str, maximum: int) -> tuple[list[Function], 
         if occurrences[name] > 1:
             unsafe.add("Duplicate function name makes the original binding ambiguous.")
         builtins = _PY_BUILTINS if language == "python" else _JS_BUILTINS
-        _scope(node, language, builtins | module_names | {name}, dependencies, unsafe, risks)
+        _scope(node, language, builtins | module_names | {name} | set(repository_bindings), dependencies, unsafe, risks)
         hints, conditions, boundaries, constants = _evidence(node.child_by_field_name("body"), params, language)
         functions.append(Function(
             name=name, parameters=tuple(p.model_copy(update={"hints": tuple(sorted(hints[p.name] - {None}))})

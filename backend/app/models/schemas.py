@@ -147,3 +147,4 @@ class MigrateResponse(BaseModel):
     differential: Report | None = None
     repair_history: tuple[Attempt, ...] = ()
     evidence: MigrationEvidence | None = None
+    infrastructure_failure: bool = False

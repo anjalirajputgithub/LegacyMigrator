@@ -22,3 +22,6 @@ fastembed
 # Tests. The sandbox uses the Docker CLI installed separately.
 pytest
 pytest-asyncio
+
+# Repository dependency graph
+networkx>=3.3,<4

@@ -1,6 +1,7 @@
 """HTTP entry point for the single-file migration workflow."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 import logging
 import sqlite3
 from time import monotonic
@@ -27,8 +28,21 @@ def migrate(request: MigrateRequest) -> MigrateResponse:
     return execute_migration(request)
 
 
+@dataclass(frozen=True)
+class RepositoryContext:
+    dependency_context: str
+    deadline: float
+    max_attempts: int
+    max_llm_calls: int
+    force_migration: bool = False
+    rag_exclude: frozenset[str] = frozenset()
+    repair_feedback: str = ""
+    previous_candidate: str = ""
+
+
 def execute_migration(request: MigrateRequest, *, initial_candidate: str | None = None,
-                      on_attempt: Callable[[AttemptEvidence], None] | None = None) -> MigrateResponse:
+                      on_attempt: Callable[[AttemptEvidence], None] | None = None,
+                      repository: RepositoryContext | None = None) -> MigrateResponse:
     """Use the HTTP migration flow with optional process-local diagnostics for developer demos."""
     if (initial_candidate is not None or on_attempt is not None) and request.differential_verification is None:
         raise ValueError("Developer attempt tracing requires differential verification.")
@@ -48,7 +62,7 @@ def execute_migration(request: MigrateRequest, *, initial_candidate: str | None 
         dataset = reference.dataset
     else:
         dataset = characterize(request.code, request.language, request.characterization) if request.characterization else None
-    if not findings and reference is None:
+    if not findings and reference is None and not (repository and repository.force_migration):
         try:
             errors = [safe_diagnostic(error, 400) for error in check_syntax(request.code, request.language)]
             syntax_valid = not errors
@@ -70,6 +84,11 @@ def execute_migration(request: MigrateRequest, *, initial_candidate: str | None 
     if reference:
         options.update(reference=reference, sandbox_deadline=deadline,
                        initial_llm_calls=dataset.llm_input_requests if reference.provenance == "captured" else 0)
+    if repository:
+        options.update(dependency_context=repository.dependency_context, sandbox_deadline=repository.deadline,
+                       max_candidate_attempts=repository.max_attempts, max_llm_calls=repository.max_llm_calls,
+                       rag_exclude=repository.rag_exclude, repository_repair=repository.repair_feedback,
+                       previous_repository_candidate=repository.previous_candidate)
     if initial_candidate is not None:
         options["initial_candidate"] = initial_candidate
     if on_attempt is not None:
@@ -111,17 +130,18 @@ def execute_migration(request: MigrateRequest, *, initial_candidate: str | None 
                                 repair_count=response.repair_count)
         except (OSError, sqlite3.Error):
             logger.warning("Could not record differential migration metrics.")
-    try:
-        record_migration(
-            request.language, request.repo_id, response.findings_fixed, response.revisions,
-            response.verification.status, response.verification.tests_run,
-            response.verification.tests_failed, response.verification.duration_s,
-            findings_before=response.findings_before, findings_after=response.findings_after,
-            migration_status=response.migration_status, reviewer_verdict=response.reviewer_verdict,
-            first_attempt_verdict=response.first_attempt_verdict, attempts=response.attempt_count,
-            repairs=response.repair_count, migration_duration_s=response.migration_duration_s,
-            llm_request_count=response.llm_request_count,
-        )
-    except (OSError, sqlite3.Error):
-        logger.warning("Migration completed but local metrics could not be recorded.")
+    if repository is None:
+        try:
+            record_migration(
+                request.language, request.repo_id, response.findings_fixed, response.revisions,
+                response.verification.status, response.verification.tests_run,
+                response.verification.tests_failed, response.verification.duration_s,
+                findings_before=response.findings_before, findings_after=response.findings_after,
+                migration_status=response.migration_status, reviewer_verdict=response.reviewer_verdict,
+                first_attempt_verdict=response.first_attempt_verdict, attempts=response.attempt_count,
+                repairs=response.repair_count, migration_duration_s=response.migration_duration_s,
+                llm_request_count=response.llm_request_count,
+            )
+        except (OSError, sqlite3.Error):
+            logger.warning("Migration completed but local metrics could not be recorded.")
     return response

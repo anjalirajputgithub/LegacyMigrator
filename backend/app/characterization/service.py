@@ -98,11 +98,12 @@ def _save(dataset: Dataset) -> Dataset:
         )})
 
 
-def characterize(source: str, language: str, options: Options, *, executor=None) -> Dataset:
+def characterize(source: str, language: str, options: Options, *, executor=None,
+                 discovered=None, persist: bool = True) -> Dataset:
     start = monotonic()
     deadline = start + options.max_duration_s
     digest = source_hash(source)
-    functions, issues, truncated = discover(source, language, options.max_functions)
+    functions, issues, truncated = discovered if discovered is not None else discover(source, language, options.max_functions)
     runtime = runtime_info(language)
     suggestions, llm_requests = {}, 0
     if options.llm_assisted and runtime.enabled and deadline - monotonic() > 1:
@@ -150,13 +151,16 @@ def characterize(source: str, language: str, options: Options, *, executor=None)
     else:
         status = "completed"
 
-    dataset = _save(Dataset(
+    dataset = Dataset(
         status=status, language=language, runtime=runtime, source_sha256=digest, options=options,
         functions=tuple(functions), unsupported_functions=tuple(unsupported), discovery_truncated=truncated,
         supported_functions=len(functions_by_name), generated_cases=len(rows), captured_cases=counts["captured"],
         nondeterministic_cases=counts["nondeterministic"], execution_errors=errors, llm_input_requests=llm_requests,
         duration_s=round(monotonic() - start, 4), issues=tuple(issues), cases=tuple(cases),
-    ))
+    )
+    if not persist:
+        return dataset
+    dataset = _save(dataset)
     try:
         record_characterization(dataset)
     except (OSError, sqlite3.Error):
