@@ -265,8 +265,11 @@ def test_sandbox_refuses_docker_without_resource_controls():
     assert result.status == "error" and "resource controls" in result.output
 
 
-def test_host_capture_keeps_only_a_bounded_tail():
-    output = dr._capture([sys.executable, "-c", "print('x' * 100000); print('final')"], b"", timeout=5)
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+def test_host_capture_keeps_only_a_bounded_tail(newline):
+    payload = b"x" * 100000 + newline + b"final" + newline
+    command = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"]
+    output = dr._capture(command, payload, timeout=5)
     assert output.returncode == 0
     assert len(output.stdout) == OUTPUT_LIMIT
-    assert output.stdout.endswith(b"final\n")
+    assert output.stdout.endswith(b"final" + newline)
