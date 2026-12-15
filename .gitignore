@@ -47,3 +47,5 @@ Desktop.ini
 
 # Local repository snapshots and migration artifacts
 /backend/data/repositories/
+/backend/data/jobs/
+/backend/data/sandbox-locks/

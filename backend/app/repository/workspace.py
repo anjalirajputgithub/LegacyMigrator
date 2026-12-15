@@ -73,7 +73,10 @@ def save_snapshot(snapshot, analysis: Analysis):
 
 
 def load_snapshot(identifier):
-    directory = workspace(identifier)
+    return load_snapshot_at(workspace(identifier))
+
+
+def load_snapshot_at(directory):
     analysis = Analysis.model_validate_json((directory / "analysis.json").read_bytes())
     files = {}
     for item in analysis.files:

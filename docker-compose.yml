@@ -1,4 +1,12 @@
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
   qdrant:
     image: qdrant/qdrant:latest
     container_name: legacy-migrator-qdrant
@@ -11,3 +19,4 @@ services:
 
 volumes:
   qdrant_data:
+  redis_data:

@@ -80,7 +80,7 @@ All endpoints are available in local Swagger at `http://127.0.0.1:8000/docs`. Ex
 | `GET /repositories/{repository_id}/report` | Latest migration report for that snapshot. |
 | `GET /repositories/{repository_id}/artifacts/{artifact_id}` | Download an artifact using a server-generated ID from the report. |
 
-Default options enable automatic characterization, differential verification, repository tests and repair. Defaults allow up to 12 edited files, two candidate attempts per file invocation, one repository repair, 24 total model requests, a 120-second shared deadline, 12 differential cases and 4,600 dependency-context characters. Synchronous requests share one repository operation lock. Long-job asynchronous processing is reserved for a later phase.
+Default options enable automatic characterization, differential verification, repository tests and repair. Defaults allow up to 12 edited files, two candidate attempts per file invocation, one repository repair, 24 total model requests, a 120-second shared deadline, 12 differential cases and 4,600 dependency-context characters. Synchronous requests share one repository operation lock. Phase 9 adds asynchronous processing through [repository jobs](jobs.md).
 
 The original snapshot and the latest report and artifacts are kept locally under `backend/data/repositories` by default. An installation retains up to 12 snapshots. Snapshots expire after 24 hours and a successful run refreshes retention. The next upload removes expired snapshots. Temporary staging is removed as each run ends. Filesystem access is limited to API-created IDs and validated paths. No API parameter selects a host path, runtime image or shell command. Use a single worker bound to localhost.
 

@@ -17,6 +17,7 @@ because with the network off nothing can be pip/npm-installed at runtime.
 import io
 import math
 import os
+from pathlib import Path
 import re
 import subprocess
 import tarfile
@@ -26,6 +27,10 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Literal, Protocol
+
+from filelock import FileLock, Timeout
+
+from app.execution import checkpoint, current_control
 
 MAX_CODE_CHARS = 50_000
 MAX_TEST_CHARS = 100_000
@@ -217,8 +222,21 @@ def _capture(command: list[str], payload: bytes, timeout: float) -> subprocess.C
             reader = threading.Thread(target=drain)
             reader.start()
             try:
-                proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
+                if current_control() is None:
+                    proc.wait(timeout=timeout)
+                else:
+                    deadline = time.monotonic() + timeout
+                    while True:
+                        checkpoint()
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise subprocess.TimeoutExpired(command, timeout)
+                        try:
+                            proc.wait(timeout=min(0.2, remaining))
+                            break
+                        except subprocess.TimeoutExpired:
+                            continue
+            except BaseException:
                 proc.kill()
                 proc.wait()
                 raise
@@ -235,7 +253,22 @@ class DockerSandbox:
         slots = int(os.environ.get("SANDBOX_MAX_CONCURRENT", 2)) if max_concurrent is None else max_concurrent
         if not 1 <= slots <= 8:
             raise ValueError("Sandbox concurrency must be between 1 and 8.")
-        self._slots = threading.BoundedSemaphore(slots)
+        self.max_concurrent = slots
+
+    def _acquire_slot(self, budget):
+        base = Path(os.environ.get("SANDBOX_LOCK_DIR") or Path(__file__).resolve().parents[2] / "data" / "sandbox-locks")
+        base.mkdir(parents=True, exist_ok=True)
+        slots = [FileLock(str(base / f"{index}.lock")) for index in range(self.max_concurrent)]
+        while budget() > 0:
+            checkpoint()
+            for lock in slots:
+                try:
+                    lock.acquire(timeout=0)
+                    return lock
+                except Timeout:
+                    continue
+            time.sleep(max(0, min(0.05, budget())))
+        return None
 
     def run_tests(self, language: str, code: str, tests: str, *, timeout_s: float | None = None) -> RunResult:
         if language not in IMAGES:
@@ -326,7 +359,11 @@ class DockerSandbox:
         def budget():
             return limit - (time.monotonic() - started)
 
-        if budget() <= 0 or not self._slots.acquire(timeout=budget()):
+        try:
+            slot = self._acquire_slot(budget)
+        except OSError:
+            return RunResult("error", "Local sandbox slot storage is unavailable.")
+        if slot is None:
             return RunResult("error", "Sandbox capacity is busy. Try again when another operation finishes.")
         try:
             remaining = budget() if timeout_s is not None else 5
@@ -338,30 +375,42 @@ class DockerSandbox:
             remaining = budget() if timeout_s is not None else limit
             if remaining <= 0:
                 return RunResult("timeout", "The sandbox deadline expired before execution.")
+            control = current_control()
+            if control is not None:
+                control.check()
+                control.set_container(name)
+            finished = False
             try:
                 proc = _capture(cmd, payload, timeout=remaining)
+                finished = proc.returncode == 0
             except subprocess.TimeoutExpired:
-                self._remove(name)
+                if control is None:
+                    self._remove(name)
                 return RunResult("timeout", f"Sandbox execution exceeded the {limit:g}s limit.",
                                  duration_s=time.monotonic() - started)
             except OSError:
-                self._remove(name)
+                if control is None:
+                    self._remove(name)
                 return RunResult("error", "The Docker client could not launch the sandbox.",
                                  duration_s=time.monotonic() - started)
-            if proc.returncode:
+            finally:
+                if control is not None and (finished or self._remove(name)):
+                    control.set_container(None)
+            if proc.returncode and control is None:
                 self._remove(name)
             output = (proc.stdout + proc.stderr).decode(errors="replace")
             return RunResult("passed" if proc.returncode == 0 else "failed", output,
                              proc.returncode, duration_s=time.monotonic() - started)
         finally:
-            self._slots.release()
+            slot.release()
 
     @staticmethod
-    def _remove(name: str) -> None:
+    def _remove(name: str) -> bool:
         try:
-            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=5)
+            result = subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=5)
         except (OSError, subprocess.SubprocessError):
-            pass
+            return False
+        return result.returncode == 0 or b"no such container" in result.stderr.lower()
 
 
 _default: DockerSandbox | None = None

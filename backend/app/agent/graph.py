@@ -11,7 +11,7 @@ from time import monotonic
 
 from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, END
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.state import AttemptEvidence, Candidate, MigrationState, Verdict
 from app.agent.llm import get_llm, provider_failure
@@ -19,6 +19,7 @@ from app.agent.prompt import (
     PROPOSE_SYSTEM_PROMPT, REPAIR_SYSTEM_PROMPT, CRITIQUE_SYSTEM_PROMPT,
     format_findings, prompt_data,
 )
+from app.execution import checkpoint
 from app.analyzer.validation import SyntaxCheckUnavailable, check_syntax, compare_findings, migration_findings
 from app.diagnostics import safe_diagnostic
 from app.differential.counterexamples import select
@@ -49,6 +50,8 @@ def _extract_code_block(text: str) -> str:
 
 
 class CritiqueResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     verdict: Verdict
     critique: str = Field(max_length=4_000)
 
@@ -91,6 +94,7 @@ def _model(state: MigrationState):
 
 
 def _generate(state: MigrationState, instructions: str, **feedback) -> dict:
+    checkpoint("candidate_generation", repair=bool(feedback))
     if reason := _budget_failure(state):
         return {"infrastructure_failure": reason}
     attempt = state["attempt_count"] + 1
@@ -168,6 +172,7 @@ def repair_node(state: MigrationState) -> dict:
 
 
 def validate_node(state: MigrationState) -> dict:
+    checkpoint("candidate_validation")
     candidate = state["candidate"]
     if not candidate.code:
         return {}
@@ -189,6 +194,7 @@ def validate_node(state: MigrationState) -> dict:
 
 
 def critique_node(state: MigrationState) -> dict:
+    checkpoint("candidate_review")
     if reason := _budget_failure(state):
         return {"infrastructure_failure": reason}
     candidate = state["candidate"]

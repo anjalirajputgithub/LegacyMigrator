@@ -244,24 +244,30 @@ def _differential_stats(conn):
 
 def record_repository(report):
     with closing(_connect()) as conn, conn:
-        conn.execute("""INSERT INTO repository_migration_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (
-            report.run_id, datetime.now(timezone.utc).isoformat(), report.status, report.verification.status,
-            report.analysis.supported_source_files, len(report.plan.migration_files), len(report.modified_files),
-            sum(report.analysis.findings_by_rule.values()),
-            sum(item.findings_after if item.status == "migrated" and item.findings_after is not None else item.findings_before
-                for item in report.files),
-            report.plan.workload["dependency_edges"], len(report.plan.cycles),
-            max([report.verification.regressions, *(finding["regressions"] for item in report.repair_history
-                for finding in (item["before_verification"], item["verification"]) if finding)]),
-            len(report.repair_history), sum(item["status"] == "accepted" for item in report.repair_history),
-            sum(edge.status in {"external", "unresolved", "dynamic"} for edge in report.analysis.dependencies),
-            report.verification.infrastructure_errors + sum(item.status == "infrastructure_error" for item in report.files),
-            report.llm_requests, report.duration_s,
-        ))
-        conn.executemany("INSERT INTO repository_migration_files VALUES (?,?,?,?,?)", [
-            (report.run_id, item.status, item.findings_before, item.findings_after, item.llm_requests)
-            for item in report.files
-        ])
+        insert_repository(conn, report)
+
+
+def insert_repository(conn, report):
+    inserted = conn.execute("""INSERT INTO repository_migration_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(run_id) DO NOTHING""", (
+        report.run_id, datetime.now(timezone.utc).isoformat(), report.status, report.verification.status,
+        report.analysis.supported_source_files, len(report.plan.migration_files), len(report.modified_files),
+        sum(report.analysis.findings_by_rule.values()),
+        sum(item.findings_after if item.status == "migrated" and item.findings_after is not None else item.findings_before
+            for item in report.files),
+        report.plan.workload["dependency_edges"], len(report.plan.cycles),
+        max([report.verification.regressions, *(finding["regressions"] for item in report.repair_history
+            for finding in (item["before_verification"], item["verification"]) if finding)]),
+        len(report.repair_history), sum(item["status"] == "accepted" for item in report.repair_history),
+        sum(edge.status in {"external", "unresolved", "dynamic"} for edge in report.analysis.dependencies),
+        report.verification.infrastructure_errors + sum(item.status == "infrastructure_error" for item in report.files),
+        report.llm_requests, report.duration_s,
+    ))
+    if not inserted.rowcount:
+        return
+    conn.executemany("INSERT INTO repository_migration_files VALUES (?,?,?,?,?)", [
+        (report.run_id, item.status, item.findings_before, item.findings_after, item.llm_requests)
+        for item in report.files
+    ])
 
 
 def _repository_stats(conn):

@@ -63,6 +63,7 @@ def show_report(report):
 
 def run_controlled(language, source, output):
     sys.path.insert(0, str(EXAMPLES.parent.parent / "backend"))
+    from app.agent.llm import provider_settings
     from app.repository.artifacts import render_artifacts
     from app.repository.ingestion import ingest_zip
     from app.repository.models import MigrationOptions
@@ -73,7 +74,8 @@ def run_controlled(language, source, output):
     from app.sandbox.docker_runner import docker_resource_error
     import subprocess
 
-    if not os.getenv("GROQ_API_KEY"):
+    provider = provider_settings()
+    if provider.name == "groq" and not os.getenv("GROQ_API_KEY"):
         raise SystemExit("GROQ_API_KEY is missing after loading the repository .env.")
     if problem := docker_resource_error():
         raise SystemExit(problem)
@@ -88,7 +90,7 @@ def run_controlled(language, source, output):
     snapshot = ingest_zip(source)
     analysis = analyze_snapshot(new_id(), snapshot)
     plan = create_plan(analysis)
-    print("Mode: controlled incorrect seed with live Groq repair and real Docker verification")
+    print(f"Mode: controlled incorrect seed with live {provider.name} repair and real Docker verification")
     print("Dependency-first order:", " → ".join(plan.order))
     result = migrate_snapshot(snapshot, analysis, plan, MigrationOptions(max_differential_cases=9, max_execution_s=240),
                               controlled_seed=SEEDS[language])
@@ -107,6 +109,16 @@ def run_controlled(language, source, output):
         raise SystemExit(1)
 
 
+def fixture_archive(language):
+    source = EXAMPLES / language
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+        for file in sorted(source.rglob("*")):
+            if file.is_file() and file.suffix in {".py", ".cjs"}:
+                archive.write(file, file.relative_to(source).as_posix())
+    return buffer.getvalue()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("language", choices=("python", "javascript"))
@@ -115,24 +127,19 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan-only", action="store_true", help="Skip Docker execution and all model calls.")
     mode.add_argument("--controlled-seed", action="store_true",
-                      help="Run locally in-process with a known bad seed and live Groq repair.")
+                      help="Run locally in-process with a known bad seed and live model repair.")
     args = parser.parse_args()
-    source = EXAMPLES / args.language
-    buffer = BytesIO()
-    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
-        for file in sorted(source.rglob("*")):
-            if file.is_file() and file.suffix in {".py", ".cjs"}:
-                archive.write(file, file.relative_to(source).as_posix())
+    payload = fixture_archive(args.language)
     if args.controlled_seed:
-        return run_controlled(args.language, buffer.getvalue(), args.output)
+        return run_controlled(args.language, payload, args.output)
     base = args.api.rstrip("/")
-    analysis = call(base, "/repositories/analyze/zip", buffer.getvalue(), archive=True)
+    analysis = call(base, "/repositories/analyze/zip", payload, archive=True)
     key = {"repository_id": analysis["repository_id"]}
     plan = call(base, "/repositories/plan", key)
     args.output.mkdir(parents=True, exist_ok=True)
     for name, obj in (("analysis", analysis), ("plan", plan)):
         (args.output / f"{name}.json").write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
-    print("Mode:", "plan only (no runtime or LLM)" if args.plan_only else "live Groq generation with Docker verification")
+    print("Mode:", "plan only (no runtime or LLM)" if args.plan_only else "configured model generation with Docker verification")
     print("Dependency-first order:", " → ".join(plan["order"]))
     print("Planned edits:", ", ".join(plan["migration_files"]))
     if args.plan_only:

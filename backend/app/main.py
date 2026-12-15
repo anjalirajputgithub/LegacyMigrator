@@ -3,7 +3,7 @@ from fastapi_offline import FastAPIOffline
 
 from app.api.input_limits import BodyLimit, validation_error
 
-from app.api.routes import analyze, characterize, differential, migrate, index, metrics, repositories
+from app.api.routes import analyze, characterize, differential, migrate, index, jobs, metrics, repositories
 
 app = FastAPIOffline(
     title="Legacy Migrator API",
@@ -21,6 +21,7 @@ app.include_router(differential.router, tags=["verification"])
 app.include_router(index.router, tags=["rag"])
 app.include_router(metrics.router, tags=["metrics"])
 app.include_router(repositories.router, tags=["repository migration"])
+app.include_router(jobs.router, tags=["repository jobs"])
 
 
 @app.get("/health")

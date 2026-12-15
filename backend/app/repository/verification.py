@@ -8,6 +8,7 @@ from time import monotonic
 
 import networkx as nx
 
+from app.execution import checkpoint
 from app.characterization.discovery import discover
 from app.characterization.executor import Capture, _harness, candidate_runtime, capture_result
 from app.characterization.models import Dataset, Options
@@ -61,6 +62,7 @@ class RepositoryExecutor:
         self.infrastructure_errors = 0
 
     def run(self, runtime, source, case, timeout_s):
+        checkpoint()
         if not runtime.enabled:
             return Capture("unsupported", detail="Legacy Python execution is disabled.")
         entry = _entry(self.path, runtime.id)
@@ -169,6 +171,7 @@ def capture_original(snapshot: Snapshot, analysis, plan, options, deadline) -> O
         slots = max(1, remaining // (len(paths) - index))
         settings = Options(max_total_cases=slots, max_cases_per_function=min(8, slots),
                            max_duration_s=min(60, deadline - monotonic()), max_functions=8)
+        checkpoint("characterization_entrypoint", path=path)
         executor = RepositoryExecutor(snapshot.files, path)
         data = characterize(source, file.language, settings, executor=executor, discovered=discovered, persist=False)
         datasets.append((path, data))
@@ -224,6 +227,7 @@ def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, or
                 tests[language] = {"status": "skipped", "paths": paths}
                 issues.append("Execution budget expired before repository tests.")
                 continue
+            checkpoint("repository_tests", language=language)
             try:
                 run = get_sandbox().run_repository(candidate_runtime(language).id, candidate, deadline - monotonic())
             except (OSError, ValueError):
@@ -241,6 +245,7 @@ def verify_repository(snapshot: Snapshot, candidate, analysis, plan, options, or
                 issues.append(f"{language} repository tests: {run.status}.")
     if options.differential_verification:
         for path, reference in oracle.references:
+            checkpoint("differential_testing", path=path)
             result = verify_candidate(reference, candidate[path].decode("utf-8"), deadline=deadline,
                                       executor=RepositoryExecutor(candidate, path, target=True))
             entries[path] = redact(result.model_dump(mode="json", exclude={"counterexamples"}))

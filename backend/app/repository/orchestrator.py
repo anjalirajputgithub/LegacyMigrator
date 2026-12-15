@@ -11,6 +11,7 @@ import networkx as nx
 
 from fastapi import HTTPException
 
+from app.execution import checkpoint, current_control
 from app.api.routes.migrate import RepositoryContext, execute_migration
 from app.models.schemas import MigrateRequest
 from app.rag.retrieve import index_files
@@ -166,6 +167,8 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
         raise ValueError("The controlled seed must target a planned source file.")
     start = monotonic()
     deadline = start + options.max_execution_s
+    if control := current_control():
+        deadline = min(deadline, control.deadline)
     original = snapshot.files
     active = dict(original)
     by_path = {file.path: file for file in analysis.files}
@@ -182,6 +185,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
     graph = graph_for(analysis)
     repo_id = None
     if options.use_rag and plan.migration_files:
+        checkpoint("indexing")
         try:
             repo_id = f"repository-{analysis.repository_id}-{snapshot.source_sha256}"
             index_files(repo_id, {path: data.decode("utf-8") for path, data in original.items()
@@ -189,6 +193,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
         except Exception:
             repo_id = None
             limitations.append("Semantic indexing was unavailable. Static dependency context was used.")
+    checkpoint("original_behavior")
     oracle = capture_original(snapshot, analysis, plan, options, deadline) if plan.migration_files else capture_original(
         snapshot, analysis, plan, options.model_copy(update={"automatic_characterization": False}), deadline)
     with TemporaryDirectory(prefix="legacymigrator-repository-") as temporary:
@@ -196,6 +201,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
         write_tree(area / "original", original)
         write_tree(area / "candidate", active)
         for batch in plan.batches:
+            checkpoint("batch", batch=batch.id)
             if blocked.intersection(batch.depends_on):
                 blocked.add(batch.id)
                 for path in batch.migrate:
@@ -220,6 +226,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
                         "detail": "Original source could not be structurally parsed."})
                     accepted = False
                     continue
+                checkpoint("file", path=path, batch=batch.id)
                 count += 1
                 outcome, content = _migrate_one(path, by_path[path], original, staged, analysis, plan, batch, options,
                                                 deadline, options.max_llm_requests - llm, repo_id,
@@ -244,12 +251,15 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
                             "status": "needs_review", "detail": "A coordinated batch failed; staged edits were discarded.",
                             "resolved_findings": (), "remaining_findings": by_path[path].findings,
                         })
+        checkpoint("verification")
         if plan.migration_files and active == original:
             verification = Verification(status="skipped", issues=(*oracle.issues,
                 "No candidate passed file checks and staging. Candidate replay was skipped."),
                 infrastructure_errors=getattr(oracle, "infrastructure_errors", 0))
         else:
             verification = verify_repository(snapshot, active, analysis, plan, options, oracle, deadline)
+        if verification.regressions:
+            checkpoint("regression", mismatches=verification.regressions)
         repair_candidate, repair_verification = active, verification
         repair_results = {}
         repair_limit = options.max_repository_repairs if options.auto_repair else 0
@@ -277,11 +287,13 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
             if len(cohort) > 3:
                 repair_stop = "An affected component exceeds the three-file staged repair limit."
                 break
+            checkpoint("repair", attempt=attempt + 1, files=cohort)
             stage, staged_results = dict(repair_candidate), {}
             for batch in selected:
                 for path in batch.migrate:
                     if path not in cohort or monotonic() >= deadline or options.max_llm_requests - llm < 2:
                         continue
+                    checkpoint("repair_file", path=path, batch=batch.id)
                     try_result, output = _migrate_one(path, by_path[path], original, stage, analysis, plan, batch,
                                                        options, deadline, options.max_llm_requests - llm, repo_id,
                                                        feedback=evidence)
@@ -294,6 +306,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
             outcome = "discarded"
             retry = None
             if len(staged_results) == len(cohort) and all(item.status == "migrated" for item in staged_results.values()):
+                checkpoint("repair_verification", attempt=attempt + 1)
                 retry = verify_repository(snapshot, stage, analysis, plan, options, oracle, deadline)
                 repair_results.update(staged_results)
                 if retry.status == "verified_on_tested_behaviour":
@@ -324,6 +337,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
                 break
             # Use the latest evaluated repair in the next prompt without publishing it.
             repair_candidate, repair_verification = stage, retry
+    checkpoint("final_verification", outcome=verification.status)
     modified = tuple(sorted(path for path in active if original[path] != active[path]))
     seed_unreviewed = bool(controlled_seed and outcomes[controlled_seed[0]].reviewer_verdict != "approve")
     unfinished = seed_unreviewed or any(outcomes[path].status != "migrated" for path in plan.migration_files)
