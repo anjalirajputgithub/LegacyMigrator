@@ -28,7 +28,7 @@ Set-Location backend
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Groq is the default provider. Set `GROQ_API_KEY` in the root `.env`, or configure local Ollama using the Phase 9 guide. Open [Swagger UI](http://127.0.0.1:8000/docs) to try the API. The application serves the docs assets locally. Groq receives the source and any retrieved style context. If verification fails, a bounded excerpt of sanitized test output may be sent during repair. Use trusted local inputs and remove secrets from source, tests, and indexed files before using the provider.
+Set `GROQ_API_KEY` in the root `.env` to generate candidates with Groq. Open [Swagger UI](http://127.0.0.1:8000/docs) to try the API. The application serves the docs assets locally. Groq receives the source and any retrieved style context. If verification fails, a bounded excerpt of sanitized test output may be sent during repair. Use trusted local inputs and remove secrets from source, tests, and indexed files before using the provider.
 
 For persistent style context, run `docker compose up -d qdrant` from the root and set `QDRANT_URL=http://127.0.0.1:6333`. With the variable unset, Qdrant runs in memory and resets on restart. The default FastEmbed model downloads on first use. Set `EMBEDDER=hash` for offline testing. Reindex repositories after switching embedding models.
 
@@ -41,7 +41,7 @@ docker pull node:20-slim
 
 ## Asynchronous repository jobs
 
-Phase 9 adds persistent repository jobs with Redis and an RQ worker. Submit a plan, follow progress by SSE or polling, cancel work, and download each job's report and artifacts. Groq and local Ollama use the same migration and verification pipeline. The [job architecture and Windows guide](docs/jobs.md) includes setup, API requests, tests, and both live job demos.
+Phase 9 adds persistent repository jobs with Redis and an RQ worker. Submit a plan, follow progress by SSE or polling, cancel work, and download each job's report and artifacts. Jobs use the existing Groq migration and verification pipeline. The [job architecture and Windows guide](docs/jobs.md) includes setup, API requests, tests, and both live job demos.
 
 ## Repository migration
 

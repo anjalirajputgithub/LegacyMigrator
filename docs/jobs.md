@@ -1,6 +1,6 @@
 # Phase 9 repository jobs
 
-Phase 9A adds an asynchronous API backed by Redis and RQ. The Phase 8 synchronous APIs remain available. Phase 9B adds selection between Groq and local Ollama for the same generation, review and repair pipeline.
+Phase 9A adds an asynchronous API backed by Redis and RQ. The Phase 8 synchronous APIs remain available. Jobs use Groq for generation, review and repair.
 
 ## Architecture and execution guarantees
 
@@ -45,7 +45,7 @@ The SSE stream sends `id`, `event: progress`, and JSON `data`. Reconnect with `L
 
 ## Windows PowerShell setup
 
-Use the repository root. Keep the API and worker connected to the same checkout and `.env`. For Groq, set `MIGRATION_LLM_PROVIDER=groq` and a valid `GROQ_API_KEY` in the root `.env`. Enable `CHARACTERIZATION_ENABLE_PYTHON2=1` only for trusted legacy code.
+Use the repository root. Keep the API and worker connected to the same checkout and `.env`. Set a valid `GROQ_API_KEY` in the root `.env`. Enable `CHARACTERIZATION_ENABLE_PYTHON2=1` only for trusted legacy code.
 
 ```powershell
 Set-Location D:\legacy-migrator
@@ -110,30 +110,9 @@ $report = Invoke-RestMethod "$base/jobs/$id/report"
 Invoke-WebRequest "$base/jobs/$id/artifacts/$($report.artifacts.archive)" -OutFile .\candidate.zip
 ```
 
-## Ollama
+## Existing configuration and jobs
 
-Install Ollama on the same PC and start its server. Pull a model that fits your local resources. The repository does not download models or start Ollama automatically.
-
-```powershell
-ollama pull qwen2.5-coder:7b
-ollama list
-Invoke-RestMethod "http://127.0.0.1:11434/api/tags"
-```
-
-Set the following in the root `.env` and restart both API and worker:
-
-```dotenv
-MIGRATION_LLM_PROVIDER=ollama
-OLLAMA_BASE_URL=http://127.0.0.1:11434
-OLLAMA_MODEL=qwen2.5-coder:7b
-```
-
-```powershell
-Set-Location D:\legacy-migrator
-.\.venv\Scripts\python.exe .\examples\run_repository_job_demo.py javascript --output .\demo-job-ollama
-```
-
-Ollama uses a loopback HTTP endpoint, disables HTTP proxy inheritance, and uses the same typed review and suggestion schemas as Groq. A missing model, invalid response or unavailable Ollama server produces explicit failure evidence. There is no automatic provider fallback. Jobs retain the provider name, model and local endpoint configuration that was selected at submission. A worker with different settings reports an execution failure. To switch providers, finish or cancel existing jobs, update the settings, and restart both processes.
+If you configured an earlier Phase 9 release to use a local provider, remove `MIGRATION_LLM_PROVIDER` from `.env` and any shell override, set `GROQ_API_KEY`, and restart the API and worker. Completed jobs stay readable. A job queued under a removed provider fails with a configuration mismatch instead of sending that job to Groq. Resubmit it if you want it processed by Groq.
 
 ## Limits and tests
 
@@ -154,6 +133,6 @@ Use a Redis logical database reserved for integration tests. The Redis integrati
 
 ## Validation record
 
-The Phase 8 baseline passed 167 offline tests. Phase 9 passed 180 offline tests and two integration tests with an actual Redis server and a separate RQ worker. The Redis tests covered API restart, durable artifacts, and cancellation of an in-flight request to a controlled local model endpoint. Groq and Ollama selection and structured output were tested with controlled responses.
+The Phase 8 baseline passed 167 offline tests. The Groq-only Phase 9 build passed 179 offline tests and two integration tests with an actual Redis server and a separate RQ worker. The Redis tests covered API restart, durable artifacts, and cancellation of an in-flight request to a controlled local model endpoint. Groq configuration and structured output are covered by tests with controlled responses.
 
-Both asynchronous demo fixtures ran through the real API and worker. They produced job reports with a migration outcome of `needs_review`, zero live model requests and skipped behavioral replay. The Cloud host lacked Groq credentials and the Docker daemon did not expose the required memory, swap, CPU and PID controls. All 24 Docker sandbox integration tests skipped. The autonomous cancellation demo finished before it could observe a running job in this environment. Windows worker execution, live Groq verification and a live Ollama model remain local validation steps.
+Both asynchronous demo fixtures ran through the real API and worker. They produced job reports with a migration outcome of `needs_review`, zero live model requests and skipped behavioral replay. The Cloud host lacked Groq credentials and the Docker daemon did not expose the required memory, swap, CPU and PID controls. All 24 Docker sandbox integration tests skipped. The autonomous cancellation demo finished before it could observe a running job in this environment. Windows worker execution and live Groq verification remain local validation steps.

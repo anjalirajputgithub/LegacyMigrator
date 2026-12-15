@@ -154,16 +154,21 @@ def test_redis_delivery_retries_are_bounded(monkeypatch, tmp_path):
         assert "bounded retries" in status["error"]
 
 
-def test_worker_provider_cannot_change_after_submission(client, monkeypatch):
-    from app.jobs.worker import execute
+def test_legacy_local_provider_job_cannot_switch_to_groq(client, monkeypatch):
+    import json
+
+    from app.jobs import store, worker
 
     monkeypatch.setenv("MIGRATION_LLM_PROVIDER", "groq")
     job_id = client.post("/jobs", json=request_for(client)).json()["job_id"]
-    monkeypatch.setenv("MIGRATION_LLM_PROVIDER", "ollama")
-    monkeypatch.setenv("OLLAMA_MODEL", "test-model")
-    execute(job_id)
+    with store.transaction(write=True) as conn:
+        conn.execute("UPDATE repository_jobs SET provider=? WHERE id=?", (
+            json.dumps({"name": "ollama", "model": "old-model", "base_url": "http://127.0.0.1:11434"}), job_id,
+        ))
+    monkeypatch.setattr(worker, "migrate_snapshot", lambda *args: pytest.fail("Job changed providers."))
+    worker.execute(job_id)
     job = client.get("/jobs/" + job_id).json()
-    assert job["status"] == "failed" and job["provider"] == "groq"
+    assert job["status"] == "failed" and job["provider"] == "ollama"
     assert "provider configuration differs" in job["error"]
 
 

@@ -30,6 +30,3 @@ networkx>=3.3,<4
 redis>=6,<8
 rq>=2.5,<3
 filelock>=3.15,<4
-
-# Optional local model provider
-langchain-ollama>=1,<2

@@ -45,7 +45,7 @@ def test_separate_rq_worker_delivers_job_after_api_restart(monkeypatch, tmp_path
 
 
 def test_separate_rq_worker_acknowledges_running_cancel(monkeypatch, tmp_path):
-    """Real Redis, RQ and HTTP. The local model endpoint is controlled for this test."""
+    """Real Redis, RQ and HTTP. The Groq HTTP endpoint is controlled for this test."""
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
@@ -62,8 +62,9 @@ def test_separate_rq_worker_acknowledges_running_cancel(monkeypatch, tmp_path):
             if not release.wait(20):
                 self.send_error(503)
                 return
-            result = json.dumps({"model": "fixture-model", "done": True,
-                "message": {"role": "assistant", "content": "def divide(x, y):\n    return x // y"}}).encode()
+            result = json.dumps({"id": "fixture", "object": "chat.completion", "created": 1, "model": "fixture-model",
+                "choices": [{"index": 0, "finish_reason": "stop",
+                             "message": {"role": "assistant", "content": "def divide(x, y):\n    return x // y"}}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(result)))
@@ -77,9 +78,10 @@ def test_separate_rq_worker_acknowledges_running_cancel(monkeypatch, tmp_path):
     monkeypatch.setenv("METRICS_DB", str(tmp_path / "metrics.sqlite"))
     monkeypatch.setenv("REPOSITORY_DATA_DIR", str(tmp_path / "repositories"))
     monkeypatch.setenv("JOB_DATA_DIR", str(tmp_path / "jobs"))
-    monkeypatch.setenv("MIGRATION_LLM_PROVIDER", "ollama")
-    monkeypatch.setenv("OLLAMA_MODEL", "fixture-model")
-    monkeypatch.setenv("OLLAMA_BASE_URL", f"http://127.0.0.1:{model.server_port}")
+    monkeypatch.setenv("MIGRATION_LLM_PROVIDER", "groq")
+    monkeypatch.setenv("MIGRATION_AGENT_MODEL", "fixture-model")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("GROQ_API_BASE", f"http://127.0.0.1:{model.server_port}/openai/v1")
     monkeypatch.setenv("CHARACTERIZATION_ENABLE_PYTHON2", "0")
     try:
         with TestClient(app) as api:

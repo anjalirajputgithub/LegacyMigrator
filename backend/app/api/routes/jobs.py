@@ -30,7 +30,7 @@ class Job(BaseModel):
     updated_at: float
     finished_at: float | None
     error: str | None
-    provider: Literal["groq", "ollama"]
+    provider: str  # Historical jobs retain the provider recorded at submission.
     migration_status: str | None
     verification_status: str | None
 
