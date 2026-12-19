@@ -39,6 +39,10 @@ docker pull python:3.12-slim
 docker pull node:20-slim
 ```
 
+## Web interface
+
+Phase 10 adds a React dashboard, Monaco workbench, repository dependency graph, live job history, verification reports and metrics. Build the frontend with `npm --prefix frontend ci` and `npm --prefix frontend run build`, then start the API and open `http://127.0.0.1:8000/ui/`. See the [Windows setup and frontend test guide](docs/frontend.md) for API, Redis and worker commands.
+
 ## Asynchronous repository jobs
 
 Phase 9 adds persistent repository jobs with Redis and an RQ worker. Submit a plan, follow progress by SSE or polling, cancel work, and download each job's report and artifacts. Jobs use the existing Groq migration and verification pipeline. The [job architecture and Windows guide](docs/jobs.md) includes setup, API requests, tests, and both live job demos.

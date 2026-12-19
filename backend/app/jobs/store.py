@@ -116,10 +116,11 @@ def get(job_id):
         return _public(_row(conn, job_id))
 
 
-def list_jobs(limit, offset):
+def list_jobs(limit, offset, status=None):
     with transaction() as conn:
         return [_public(row) for row in conn.execute(
-            "SELECT * FROM repository_jobs ORDER BY created DESC,id DESC LIMIT ? OFFSET ?", (limit, offset))]
+            "SELECT * FROM repository_jobs WHERE (? IS NULL OR status=?) "
+            "ORDER BY created DESC,id DESC LIMIT ? OFFSET ?", (status, status, limit, offset))]
 
 
 def prune():

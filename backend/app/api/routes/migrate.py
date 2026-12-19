@@ -120,7 +120,7 @@ def execute_migration(request: MigrateRequest, *, initial_candidate: str | None 
         )
     response = MigrateResponse(
         language=request.language, original_code=request.code, characterization=dataset, **result,
-        verified=verified, evidence=evidence, migration_duration_s=duration,
+        verified=verified, evidence=evidence, resolved_findings=resolved, migration_duration_s=duration,
     )
     if report is not None:
         try:

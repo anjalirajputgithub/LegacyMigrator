@@ -1,3 +1,10 @@
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from fastapi_offline import FastAPIOffline
 
@@ -27,3 +34,30 @@ app.include_router(jobs.router, tags=["repository jobs"])
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+def _loopback_origins():
+    origins = []
+    configured = os.getenv("LEGACY_UI_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+    for entry in configured.split(","):
+        value = entry.strip()
+        if not value:
+            continue
+        url = urlsplit(value)
+        if (url.scheme not in {"http", "https"} or url.hostname not in {"localhost", "127.0.0.1", "::1"}
+                or url.path or url.query or url.fragment or url.username is not None):
+            raise ValueError("LEGACY_UI_CORS_ORIGINS must contain only loopback HTTP origins.")
+        origins.append(value)
+    return origins
+
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_loopback_origins(),
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Idempotency-Key", "Last-Event-ID"],
+)
+_frontend = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+if (_frontend / "index.html").is_file():
+    app.mount("/ui", StaticFiles(directory=_frontend, html=True), name="frontend")
+    app.add_api_route("/", lambda: RedirectResponse("/ui/"), include_in_schema=False)

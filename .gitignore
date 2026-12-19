@@ -49,3 +49,9 @@ Desktop.ini
 /backend/data/repositories/
 /backend/data/jobs/
 /backend/data/sandbox-locks/
+
+# Frontend dependencies and build output
+/frontend/node_modules/
+/frontend/dist/
+/frontend/playwright-report/
+/frontend/test-results/

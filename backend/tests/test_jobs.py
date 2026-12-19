@@ -38,6 +38,8 @@ def test_jobs_submit_idempotently_cancel_and_replay(client):
     assert client.post(url + "/cancel").json()["status"] == "cancelled"
     assert client.get(url).json()["status"] == "cancelled"
     assert client.get("/jobs").json()[0]["job_id"] == job["job_id"]
+    assert client.get("/jobs", params={"status": "cancelled"}).json()[0]["job_id"] == job["job_id"]
+    assert client.get("/jobs", params={"status": "running"}).json() == []
     assert client.get(url + "/report").status_code == 404
     events = client.get(url + "/events").text
     assert "id: " in events and '"state":"queued"' in events and '"state":"cancelled"' in events

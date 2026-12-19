@@ -21,10 +21,13 @@ router = APIRouter(prefix="/jobs")
 Identifier = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
 
 
+JobState = Literal["queued", "running", "cancel_requested", "cancelled", "completed", "failed"]
+
+
 class Job(BaseModel):
     job_id: str
     repository_id: str
-    status: Literal["queued", "running", "cancel_requested", "cancelled", "completed", "failed"]
+    status: JobState
     stage: str
     created_at: float
     updated_at: float
@@ -62,9 +65,10 @@ def submit(request: MigrationRequest,
 
 
 @router.get("", response_model=list[Job])
-def jobs(limit: Annotated[int, Query(ge=1, le=100)] = 25, offset: Annotated[int, Query(ge=0)] = 0):
+def jobs(limit: Annotated[int, Query(ge=1, le=100)] = 25, offset: Annotated[int, Query(ge=0)] = 0,
+         status: JobState | None = None):
     with _errors():
-        return store.list_jobs(limit, offset)
+        return store.list_jobs(limit, offset, status)
 
 
 @router.get("/{job_id}", response_model=Job)

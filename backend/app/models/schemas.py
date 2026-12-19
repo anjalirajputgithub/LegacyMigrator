@@ -130,6 +130,7 @@ class MigrateResponse(BaseModel):
     verification: Verification
     findings_before: int = 0
     findings_after: int | None = None
+    resolved_findings: list[Finding] = Field(default_factory=list)
     remaining_findings: list[Finding] = Field(default_factory=list)
     introduced_findings: list[Finding] = Field(default_factory=list)
     syntax_valid: bool | None = None
