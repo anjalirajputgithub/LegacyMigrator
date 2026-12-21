@@ -11,14 +11,18 @@ from app.agent.graph import CritiqueResult
 from app.characterization.models import InputSuggestions
 
 
-def test_groq_is_the_backward_compatible_default(monkeypatch):
+@pytest.mark.parametrize(("setting", "expected"), [(None, "openai/gpt-oss-120b"), ("configured-groq", "configured-groq")])
+def test_groq_uses_the_default_or_configured_model(monkeypatch, setting, expected):
     monkeypatch.delenv("MIGRATION_LLM_PROVIDER", raising=False)
     monkeypatch.setenv("GROQ_API_KEY", "test-key")
-    monkeypatch.setenv("MIGRATION_AGENT_MODEL", "configured-groq")
+    if setting is None:
+        monkeypatch.delenv("MIGRATION_AGENT_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("MIGRATION_AGENT_MODEL", setting)
     client = Mock()
     monkeypatch.setattr(llm, "ChatGroq", client)
     assert llm.get_llm(timeout=3) is client.return_value
-    assert client.call_args.kwargs["model"] == "configured-groq"
+    assert client.call_args.kwargs["model"] == expected
     assert client.call_args.kwargs["max_retries"] == 0
 
 

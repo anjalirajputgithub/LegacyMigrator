@@ -26,7 +26,7 @@ def provider_settings():
     name = os.getenv("MIGRATION_LLM_PROVIDER", "groq").strip().lower()
     if name != "groq":
         raise ProviderConfigurationError("Groq is the only supported provider. Remove MIGRATION_LLM_PROVIDER or set it to groq.")
-    model = os.getenv("MIGRATION_AGENT_MODEL", "llama-3.3-70b-versatile").strip()
+    model = os.getenv("MIGRATION_AGENT_MODEL", "openai/gpt-oss-120b").strip()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}", model):
         raise ProviderConfigurationError("Set MIGRATION_AGENT_MODEL to a valid Groq model name.")
     # Keep the stored provider shape compatible with previously queued Groq jobs.
@@ -56,6 +56,6 @@ def provider_failure(error: Exception) -> str | None:
         if status == 429:
             return "Groq rate limit reached (HTTP 429)."
         if status == 404:
-            return "Groq could not find the requested resource (HTTP 404)."
+            return "Groq returned HTTP 404. Check MIGRATION_AGENT_MODEL and any GROQ_API_BASE override."
         return f"Groq request failed (HTTP {status})."
     return None

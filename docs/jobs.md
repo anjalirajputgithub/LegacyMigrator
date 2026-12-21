@@ -114,6 +114,9 @@ Invoke-WebRequest "$base/jobs/$id/artifacts/$($report.artifacts.archive)" -OutFi
 
 If you configured an earlier Phase 9 release to use a local provider, remove `MIGRATION_LLM_PROVIDER` from `.env` and any shell override, set `GROQ_API_KEY`, and restart the API and worker. Completed jobs stay readable. A job queued under a removed provider fails with a configuration mismatch instead of sending that job to Groq. Resubmit it if you want it processed by Groq.
 
+
+If a job reports a Groq HTTP 404, check the model configured in your root `.env`. Groq retired `llama-3.3-70b-versatile`. Set `MIGRATION_AGENT_MODEL=openai/gpt-oss-120b`, restart FastAPI and the RQ worker, then submit a new job. If you set a custom `GROQ_API_BASE`, check that it points to the intended Groq API. [Groq model retirement notice](https://console.groq.com/docs/deprecations)
+
 ## Limits and tests
 
 The default limit is eight queued jobs and one concurrently executing asynchronous job. Queue entries expire after one hour. Terminal jobs, progress and artifacts are retained for 24 hours by default. The worker performs cleanup and reconciles jobs every two seconds. Defaults reserve up to 16 MB of artifact storage per job within a 160 MB local job limit and retain 250 events per job. The Phase 8 request supplies its existing migration, model, repair and sandbox budgets. `JOB_MAX_DURATION_SECONDS` can lower the 300-second request ceiling. See `.env.example` for local overrides. Keep services bound to localhost. The queue and worker are designed for a trusted local PC.
