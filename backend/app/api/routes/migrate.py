@@ -38,6 +38,7 @@ class RepositoryContext:
     rag_exclude: frozenset[str] = frozenset()
     repair_feedback: str = ""
     previous_candidate: str = ""
+    check_interface: Callable[[str], tuple[str, ...]] | None = None
 
 
 def execute_migration(request: MigrateRequest, *, initial_candidate: str | None = None,
@@ -88,7 +89,8 @@ def execute_migration(request: MigrateRequest, *, initial_candidate: str | None 
         options.update(dependency_context=repository.dependency_context, sandbox_deadline=repository.deadline,
                        max_candidate_attempts=repository.max_attempts, max_llm_calls=repository.max_llm_calls,
                        rag_exclude=repository.rag_exclude, repository_repair=repository.repair_feedback,
-                       previous_repository_candidate=repository.previous_candidate)
+                       previous_repository_candidate=repository.previous_candidate,
+                       check_repository_interface=repository.check_interface)
     if initial_candidate is not None:
         options["initial_candidate"] = initial_candidate
     if on_attempt is not None:

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, TypedDict
 
@@ -21,6 +22,7 @@ class Candidate:
     differential: Report | None = None
     repair_trigger: str | None = None
     seeded: bool = False
+    interface_changes: tuple[str, ...] = ()
 
     def rank(self) -> tuple:
         validation = self.validation
@@ -64,6 +66,7 @@ class MigrationState(TypedDict, total=False):
     max_llm_calls: int
     dependency_context: str
     rag_exclude: frozenset[str]
+    check_repository_interface: Callable[[str], tuple[str, ...]]
     repository_repair: str
     previous_repository_candidate: str
 

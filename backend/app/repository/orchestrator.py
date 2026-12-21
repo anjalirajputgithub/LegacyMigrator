@@ -75,13 +75,25 @@ def _migrate_one(path, file, original, current, analysis, plan, batch, options, 
     before = len(file.findings)
     clean_source = original[path].decode("utf-8")
     semantic = "".join(f"Semantic review: {issue}\n" for issue in file.semantic_review)
+    contract = "Preserve public names, parameter names, parameter types and defaults, and supported imports.\n"
     dependency_context = build_context(path, original, current, analysis, plan, batch, options.max_context_chars)
+    prior = {(edge.reference, edge.status) for edge in analysis.dependencies if edge.source == path}
+
+    def inspect_candidate(encoded):
+        staged, root = scan_file(path, encoded)
+        active = {**current, path: encoded}
+        imports = dependencies(path, root, file.language, active, manifest_packages(active))
+        return staged, tuple(redact(_interface_changes(file, prior, staged, imports)))
+
+    def check_interface(code):
+        return inspect_candidate(code.encode("utf-8"))[1]
+
     context = RepositoryContext(
-        dependency_context=(semantic + dependency_context)[:options.max_context_chars],
+        dependency_context=(semantic + contract + dependency_context)[:options.max_context_chars],
         deadline=deadline, max_attempts=options.max_candidate_attempts if options.auto_repair and initial_candidate is None else 1,
         max_llm_calls=remaining, force_migration=bool(file.semantic_review) or bool(feedback),
         rag_exclude=frozenset(name for name in current if current[name] != original[name]),
-        repair_feedback=feedback, previous_candidate=current[path].decode("utf-8"),
+        repair_feedback=feedback, previous_candidate=current[path].decode("utf-8"), check_interface=check_interface,
     )
     try:
         seed = {"initial_candidate": initial_candidate} if initial_candidate is not None else {}
@@ -102,7 +114,9 @@ def _migrate_one(path, file, original, current, analysis, plan, batch, options, 
         status = "infrastructure_error" if response.infrastructure_failure else (
             "failed" if response.migration_status == "failed" else "needs_review"
         )
-        return FileOutcome(**base, status=status, detail=redact(response.failure_reason or "Candidate did not pass file checks.")), None
+        interfaces = check_interface(response.final_code) if status == "needs_review" and response.syntax_valid else ()
+        return FileOutcome(**base, status=status, detail=redact(response.failure_reason or "Candidate did not pass file checks."),
+                           interface_changes=interfaces), None
     if response.syntax_valid is not True or (response.reviewer_verdict != "approve" and not seeded_for_replay):
         return FileOutcome(**base, status="needs_review", detail="Candidate has incomplete static or reviewer evidence."), None
     if contains_secret(response.final_code):
@@ -111,10 +125,7 @@ def _migrate_one(path, file, original, current, analysis, plan, batch, options, 
     if (len(encoded) > configured_limit("MAX_FILE_BYTES", MAX_FILE_BYTES) or
             sum(map(len, current.values())) - len(current[path]) + len(encoded) > configured_limit("MAX_TOTAL_BYTES", MAX_TOTAL_BYTES)):
         return FileOutcome(**base, status="needs_review", detail="Candidate exceeds the configured repository byte limit."), None
-    staged, root = scan_file(path, encoded)
-    active = {**current, path: encoded}
-    prior = {(edge.reference, edge.status) for edge in analysis.dependencies if edge.source == path}
-    interfaces = _interface_changes(file, prior, staged, dependencies(path, root, file.language, active, manifest_packages(active)))
+    staged, interfaces = inspect_candidate(encoded)
     if interfaces:
         return FileOutcome(**base, status="needs_review", detail="Public interface or import compatibility requires review.",
                            interface_changes=interfaces), None

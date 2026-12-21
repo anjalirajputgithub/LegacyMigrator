@@ -141,6 +141,8 @@ def _repair_feedback(state: MigrationState) -> dict:
         "reviewer_critique": candidate.critique, "failure_reason": candidate.failure,
         "sandbox_output": (candidate.verification or {}).get("output", ""),
     }
+    if candidate.interface_changes:
+        feedback["interface_changes"] = candidate.interface_changes
     reference = state.get("reference")
     if reference:
         limit = reference.settings.max_feedback_bytes
@@ -179,6 +181,8 @@ def validate_node(state: MigrationState) -> dict:
     try:
         errors = check_syntax(candidate.code, state["language"])
         findings = migration_findings(candidate.code, state["language"])
+        check_interface = state.get("check_repository_interface")
+        changes = check_interface(candidate.code) if check_interface and not errors else ()
     except SyntaxCheckUnavailable as error:
         return {"infrastructure_failure": str(error)}
     except RuntimeError:
@@ -190,7 +194,9 @@ def validate_node(state: MigrationState) -> dict:
         reason = "Candidate has invalid target-language syntax."
     elif validation.remaining or validation.introduced:
         reason = "Candidate has unresolved or newly introduced legacy patterns."
-    return {"candidate": replace(candidate, validation=validation, failure=reason)}
+    elif changes:
+        reason = "Public interface or import compatibility requires review."
+    return {"candidate": replace(candidate, validation=validation, failure=reason, interface_changes=changes)}
 
 
 def critique_node(state: MigrationState) -> dict:
@@ -387,7 +393,8 @@ def run_migration(source_code: str, language: str, findings: list[dict],
                   on_attempt: Callable[[AttemptEvidence], None] | None = None,
                   dependency_context: str = "", rag_exclude: frozenset[str] = frozenset(),
                   max_candidate_attempts: int | None = None, max_llm_calls: int | None = None,
-                  repository_repair: str = "", previous_repository_candidate: str = "") -> dict:
+                  repository_repair: str = "", previous_repository_candidate: str = "",
+                  check_repository_interface: Callable[[str], tuple[str, ...]] | None = None) -> dict:
     max_attempts = max_candidate_attempts or (
         reference.settings.max_attempts if reference and reference.settings.max_attempts else _attempt_budget()
     )
@@ -397,6 +404,8 @@ def run_migration(source_code: str, language: str, findings: list[dict],
         initial["sandbox_deadline"] = sandbox_deadline
     if max_llm_calls is not None:
         initial["max_llm_calls"] = max_llm_calls
+    if check_repository_interface is not None:
+        initial["check_repository_interface"] = check_repository_interface
     if dependency_context or repository_repair or rag_exclude:
         initial.update(dependency_context=dependency_context, rag_exclude=rag_exclude,
                        repository_repair=repository_repair, previous_repository_candidate=previous_repository_candidate)

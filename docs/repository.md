@@ -154,7 +154,7 @@ The Docker suite collected 24 tests, including six Phase 8 tests. All 24 skipped
 
 ## Diagnose a stopped repository run
 
-The demo prints the final migration decision, the repository repair stop reason, and separate counts for file-level and repository-level repair. `report.json` gives each comparison's input, expected and actual observations, exception or return type, partition, execution time and exit status. It also records file-level syntax and interface failures. Original datasets, including files with incomplete capture, are in `original-observations.json`.
+The demo prints the final migration decision, the repository repair stop reason, and separate counts for file-level and repository-level repair. `report.json` gives each comparison's input, expected and actual observations, exception or return type, partition, execution time and exit status. It also records file-level syntax and interface failures. If a candidate changes a public signature or introduces an unsupported import, the file-level repair loop can revise it within the existing budget before review and staging. Original datasets, including files with incomplete capture, are in `original-observations.json`.
 
 If all proposed changes fail file checks or staging, the candidate ZIP contains the original snapshot and target-runtime replay is skipped. Running the original Python 2 bytes under Python 3 can expose a real interpreter difference. A difference from that run cannot be attributed to a migration candidate. Compare the original and candidate hashes and inspect the file outcomes when reading older reports.
 

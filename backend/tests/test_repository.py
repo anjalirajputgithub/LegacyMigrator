@@ -426,3 +426,46 @@ def test_repository_test_start_failure_is_explained(monkeypatch):
         create_plan(analysis), MigrationOptions(), Oracle(snapshot.source_sha256, (), ()), monotonic() + 10)
     assert result.status == "error" and result.infrastructure_errors == 1
     assert "python repository test sandbox could not start." in result.issues
+
+
+@pytest.mark.parametrize("budget", [2, 3])
+def test_repository_repairs_python_interface_before_staging(monkeypatch, budget):
+    import json
+    from unittest.mock import Mock
+
+    from app.repository.models import MigrationOptions, Verification
+    from app.repository.orchestrator import migrate_snapshot
+
+    original = "def unit_price(total, units):\n    return total / units"
+    rejected = "def unit_price(total: int, units: int):\n    return total // units"
+    corrected = "def unit_price(total, units):\n    return total // units"
+    snapshot = ingest_files(files(**{"pricing.py": original, "receipt.py":
+        "from pricing import unit_price\ndef receipt(): return unit_price(5, 2)"}))
+    analysis = analyze_snapshot("a" * 32, snapshot)
+    llm = Mock()
+    llm.invoke.side_effect = [Mock(content=rejected), Mock(content=corrected)]
+    reviewer = llm.with_structured_output.return_value
+    reviewer.invoke.return_value = Mock(verdict="approve", critique="Reviewed.")
+    monkeypatch.setattr("app.agent.graph.get_llm", lambda **kwargs: llm)
+    verification = Mock(return_value=Verification(status="verified_on_tested_behaviour",
+                                                 comparisons=1, covered_files=("pricing.py",)))
+    monkeypatch.setattr("app.repository.orchestrator.verify_repository", verification)
+    options = MigrationOptions(max_llm_requests=budget, automatic_characterization=False)
+    result = migrate_snapshot(snapshot, analysis, create_plan(analysis), options)
+
+    if budget == 3:
+        assert result.report.status == "completed"
+        assert result.report.file_repair_attempts == 1
+        assert result.report.llm_requests == budget
+        assert result.candidate["pricing.py"] == corrected.encode()
+        feedback = json.loads(llm.invoke.call_args.args[0][-1].content)
+        assert feedback["interface_changes"] == ["Changed signature of public symbol unit_price."]
+        reviewer.invoke.assert_called_once()
+        assert verification.call_args.args[1]["pricing.py"] == corrected.encode()
+    else:
+        assert result.report.status == "needs_review"
+        assert result.report.verification.status == "skipped"
+        assert result.candidate == snapshot.files
+        assert result.report.files[0].interface_changes == ("Changed signature of public symbol unit_price.",)
+        reviewer.invoke.assert_not_called()
+        verification.assert_not_called()
