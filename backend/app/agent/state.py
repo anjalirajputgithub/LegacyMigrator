@@ -67,6 +67,9 @@ class MigrationState(TypedDict, total=False):
     dependency_context: str
     rag_exclude: frozenset[str]
     check_repository_interface: Callable[[str], tuple[str, ...]]
+    benchmark_without_static: bool
+    benchmark_without_critique: bool
+    benchmark_without_counterexamples: bool
     repository_repair: str
     previous_repository_candidate: str
 

@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowRight, Blocks, ChartNoAxesCombined, CodeXml, GitCo
 import { api, type Job, type Metrics, message } from './api'
 import { Empty, ErrorNotice, Loading, PageTitle, Stat } from './components'
 import { JobsTable } from './Jobs'
+import { BenchmarkResults } from './BenchmarkResults'
 
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null
 const value = (item: unknown) => number(item)?.toLocaleString() ?? '—'
@@ -86,5 +87,6 @@ export function MetricsPage() {
           <tbody>{byLanguage.map(([language, raw]) => { const row = record(raw); return <tr key={language}><td>{language === 'python' ? 'Python' : language === 'javascript' ? 'JavaScript' : language}</td><td>{value(row.total_migrations)}</td><td>{value(row.findings_fixed)}</td><td>{percent(row.verification_pass_rate)}</td><td>{seconds(row.average_migration_duration_s)}</td><td>{value(row.llm_request_count)}</td></tr> })}</tbody></table></div>
           : <Empty title="No per-language data yet">Run a single-file migration to populate these metrics.</Empty>}</section>
     </>}
+    <BenchmarkResults />
   </>
 }

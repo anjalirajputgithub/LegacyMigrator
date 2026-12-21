@@ -11,6 +11,7 @@ import networkx as nx
 
 from fastapi import HTTPException
 
+from app.agent.experiment import experiment
 from app.execution import checkpoint, current_control
 from app.api.routes.migrate import RepositoryContext, execute_migration
 from app.models.schemas import MigrateRequest
@@ -74,7 +75,10 @@ def _migrate_one(path, file, original, current, analysis, plan, batch, options, 
                  *, feedback="", initial_candidate=None):
     before = len(file.findings)
     clean_source = original[path].decode("utf-8")
+    variant = experiment.get()
     semantic = "".join(f"Semantic review: {issue}\n" for issue in file.semantic_review)
+    if variant and not variant.static_context:
+        semantic = ""
     contract = "Preserve public names, parameter names, parameter types and defaults, and supported imports.\n"
     dependency_context = build_context(path, original, current, analysis, plan, batch, options.max_context_chars)
     prior = {(edge.reference, edge.status) for edge in analysis.dependencies if edge.source == path}
@@ -117,7 +121,9 @@ def _migrate_one(path, file, original, current, analysis, plan, batch, options, 
         interfaces = check_interface(response.final_code) if status == "needs_review" and response.syntax_valid else ()
         return FileOutcome(**base, status=status, detail=redact(response.failure_reason or "Candidate did not pass file checks."),
                            interface_changes=interfaces), None
-    if response.syntax_valid is not True or (response.reviewer_verdict != "approve" and not seeded_for_replay):
+    review_required = not variant or variant.critique
+    if response.syntax_valid is not True or (review_required and response.reviewer_verdict != "approve"
+                                             and not seeded_for_replay):
         return FileOutcome(**base, status="needs_review", detail="Candidate has incomplete static or reviewer evidence."), None
     if contains_secret(response.final_code):
         return FileOutcome(**base, status="needs_review", detail="Candidate was excluded by the sensitive-content filter."), None
@@ -176,6 +182,8 @@ def _repair_selection(verification, graph, changed, remaining):
 def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_seed=None) -> RunOutput:
     if controlled_seed is not None and controlled_seed[0] not in plan.migration_files:
         raise ValueError("The controlled seed must target a planned source file.")
+    variant = experiment.get()
+    calls_per_edit = 1 if variant and not variant.critique else 2
     start = monotonic()
     deadline = start + options.max_execution_s
     if control := current_control():
@@ -273,8 +281,10 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
             checkpoint("regression", mismatches=verification.regressions)
         repair_candidate, repair_verification = active, verification
         repair_results = {}
-        repair_limit = options.max_repository_repairs if options.auto_repair else 0
-        repair_stop = ("Automatic repository repair is disabled." if not options.auto_repair else
+        counterexamples_enabled = not variant or variant.counterexample_repair
+        repair_limit = options.max_repository_repairs if options.auto_repair and counterexamples_enabled else 0
+        repair_stop = ("Counterexample-driven repair disabled for the benchmark." if not counterexamples_enabled else
+                       "Automatic repository repair is disabled." if not options.auto_repair else
                        "The repository repair budget is zero." if not repair_limit else
                        "The repository repair attempt budget was exhausted.")
         for attempt in range(repair_limit):
@@ -289,7 +299,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
             if monotonic() >= deadline:
                 repair_stop = "The shared execution deadline expired before repair."
                 break
-            if options.max_llm_requests - llm < 2:
+            if options.max_llm_requests - llm < calls_per_edit:
                 repair_stop = "The remaining model budget could not support a proposal and review."
                 break
             # Include a whole changed SCC when any of its members is selected.
@@ -302,7 +312,7 @@ def migrate_snapshot(snapshot: Snapshot, analysis, plan, options, *, controlled_
             stage, staged_results = dict(repair_candidate), {}
             for batch in selected:
                 for path in batch.migrate:
-                    if path not in cohort or monotonic() >= deadline or options.max_llm_requests - llm < 2:
+                    if path not in cohort or monotonic() >= deadline or options.max_llm_requests - llm < calls_per_edit:
                         continue
                     checkpoint("repair_file", path=path, batch=batch.id)
                     try_result, output = _migrate_one(path, by_path[path], original, stage, analysis, plan, batch,

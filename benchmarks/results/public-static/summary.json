@@ -1,0 +1,107 @@
+{
+  "configuration": {
+    "benchmark_version": "11.1",
+    "mode": "public-static",
+    "model": null,
+    "temperature": null,
+    "seed": 42,
+    "cases": [
+      "public-humanize",
+      "public-deep-equal"
+    ],
+    "strategies": [
+      "smoke"
+    ],
+    "corpus_sha256": "927e9af8f261522b539781d4db1801587149fdfcf701e177d2cda4414652f7de",
+    "prices_per_million_usd": [
+      null,
+      null
+    ],
+    "embedder": null,
+    "runtime_images": {
+      "python": "python:3.12-slim",
+      "javascript": "node:20-slim",
+      "python2.7": "python:2.7.18-slim"
+    },
+    "rag_store": null,
+    "python2_enabled": false
+  },
+  "started_utc": "2026-12-21T08:10:00.709235+00:00",
+  "planned_rows": 2,
+  "recorded_rows": 2,
+  "requests_reserved": 0,
+  "summary": {
+    "smoke": {
+      "runs": 2,
+      "syntax_assessed": 2,
+      "target_syntax_validity": 1.0,
+      "original_findings_with_syntax_result": 14,
+      "legacy_issue_resolution_rate": null,
+      "unit_test_pass_rate": null,
+      "differential_test_pass_rate": null,
+      "behavioural_correctness_rate": null,
+      "regression_rate": null,
+      "independent_verification_coverage": null,
+      "independent_checks_coverage": null,
+      "independent_checks_match_rate": null,
+      "unsupported": 0,
+      "infrastructure_failures": 0,
+      "repair_success_rate": null,
+      "repair_attempted_runs": 0,
+      "manual_review_rate": null,
+      "llm_requests": 0,
+      "input_tokens_reported": 0,
+      "output_tokens_reported": 0,
+      "requests_with_token_usage": 0,
+      "estimated_cost_usd": null,
+      "p50_migration_s": null,
+      "p95_migration_s": null,
+      "host_cpu_s": 0.8767416409999953,
+      "process_peak_rss_bytes": 179785728
+    }
+  },
+  "paired_against_d": {
+    "A": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "B": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "C": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-static": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-rag": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-critique": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-repair": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    }
+  }
+}

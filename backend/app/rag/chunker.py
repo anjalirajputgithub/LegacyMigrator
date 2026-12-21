@@ -21,7 +21,7 @@ _LANGS = {
     "python": Language(tspython.language()),
     "javascript": Language(tsjavascript.language()),
 }
-_EXT = {".py": "python", ".js": "javascript"}
+_EXT = {".py": "python", ".js": "javascript", ".cjs": "javascript", ".mjs": "javascript"}
 _SKIP_TYPES = {"comment", "import_statement", "import_from_statement"}
 
 

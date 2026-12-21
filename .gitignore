@@ -55,3 +55,6 @@ Desktop.ini
 /frontend/dist/
 /frontend/playwright-report/
 /frontend/test-results/
+
+# Generated local experiments (publish only reviewed summaries)
+/bench-runs/

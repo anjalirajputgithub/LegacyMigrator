@@ -13,6 +13,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.graph import StateGraph, END
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.agent.experiment import experiment
 from app.agent.state import AttemptEvidence, Candidate, MigrationState, Verdict
 from app.agent.llm import get_llm, provider_failure
 from app.agent.prompt import (
@@ -73,9 +74,10 @@ def retrieve_node(state: MigrationState) -> dict:
 def _messages(system: str, state: MigrationState, **fields) -> list:
     dependency_context = ({"dependency_context": state["dependency_context"]}
                           if state.get("dependency_context") else {})
+    static_context = {} if state.get("benchmark_without_static") else {"findings": format_findings(state["findings"])}
     return [SystemMessage(content=system), HumanMessage(content=prompt_data(
-        language=state["language"], original_source=state["source_code"], findings=format_findings(state["findings"]),
-        **dependency_context, repository_context=state["context"], **fields,
+        language=state["language"], original_source=state["source_code"],
+        **static_context, **dependency_context, repository_context=state["context"], **fields,
     ))]
 
 
@@ -141,6 +143,9 @@ def _repair_feedback(state: MigrationState) -> dict:
         "reviewer_critique": candidate.critique, "failure_reason": candidate.failure,
         "sandbox_output": (candidate.verification or {}).get("output", ""),
     }
+    if state.get("benchmark_without_static"):
+        feedback.pop("remaining_findings")
+        feedback.pop("introduced_findings")
     if candidate.interface_changes:
         feedback["interface_changes"] = candidate.interface_changes
     reference = state.get("reference")
@@ -200,6 +205,8 @@ def validate_node(state: MigrationState) -> dict:
 
 
 def critique_node(state: MigrationState) -> dict:
+    if state.get("benchmark_without_critique"):
+        return {}
     checkpoint("candidate_review")
     if reason := _budget_failure(state):
         return {"infrastructure_failure": reason}
@@ -297,16 +304,17 @@ def route_after_remember(state: MigrationState) -> str:
             or (candidate.verification or {}).get("status") == "error"
             or state["attempt_count"] >= state["max_attempts"]):
         return "finalize"
-    if state.get("max_llm_calls") is not None and state["llm_request_count"] + 2 > state["max_llm_calls"]:
+    calls_needed = 1 if state.get("benchmark_without_critique") else 2
+    if state.get("max_llm_calls") is not None and state["llm_request_count"] + calls_needed > state["max_llm_calls"]:
         return "finalize"
     if "sandbox_deadline" in state and monotonic() >= state["sandbox_deadline"]:
         return "finalize"
     reference = state.get("reference")
     if reference and (
         not reference.settings.auto_repair or monotonic() >= state["sandbox_deadline"]
-        or state["llm_request_count"] + 2 > reference.settings.max_llm_calls
+        or state["llm_request_count"] + calls_needed > reference.settings.max_llm_calls
         or (candidate.differential and (
-            candidate.differential.status != "regression_detected"
+            state.get("benchmark_without_counterexamples") or candidate.differential.status != "regression_detected"
             or not _repair_feedback(state)["differential_counterexamples"]
         ))
     ):
@@ -332,9 +340,11 @@ def finalize_node(state: MigrationState) -> dict:
     if (state.get("tests") or "").strip() and best and not reason:
         if (best.verification or {}).get("status") != "verified":
             reason = "Required unit-test verification did not pass."
-    if valid and best.verdict == "approve" and not reason:
+    if valid and (best.verdict == "approve" or state.get("benchmark_without_critique")) and not reason:
         status = "completed"
-        explanation = best.critique or "Candidate passed deterministic validation and reviewer approval."
+        explanation = best.critique or ("Benchmark candidate passed applicable checks; reviewer disabled."
+                                       if state.get("benchmark_without_critique") else
+                                       "Candidate passed deterministic validation and reviewer approval.")
     elif best and (valid or best.validation is None):
         status = "needs_review"
         explanation = "Candidate retained for manual review."
@@ -400,6 +410,10 @@ def run_migration(source_code: str, language: str, findings: list[dict],
     )
     initial = {"source_code": source_code, "language": language, "findings": findings,
                "repo_id": repo_id or "", "tests": tests, "max_attempts": max_attempts}
+    if variant := experiment.get():
+        initial.update(benchmark_without_static=not variant.static_context,
+                       benchmark_without_critique=not variant.critique,
+                       benchmark_without_counterexamples=not variant.counterexample_repair)
     if sandbox_deadline is not None:
         initial["sandbox_deadline"] = sandbox_deadline
     if max_llm_calls is not None:

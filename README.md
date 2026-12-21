@@ -2,6 +2,12 @@
 
 LegacyMigrator analyzes legacy JavaScript and Python code, proposes modernizations, and checks candidates before returning them. You can submit a single file or a small repository. It uses Tree-sitter, FastAPI, a LangGraph workflow, Groq inference, optional Qdrant style context, Docker test verification, and SQLite metrics.
 
+## Evaluation and project validation
+
+LegacyMigrator helps developers modernize Python 2 and legacy JavaScript when existing tests are incomplete. It measures observable behaviour with isolated original-code execution, compares proposed migrations and records the evidence behind the final decision.
+
+Phase 11 includes an independent benchmark corpus, model comparison and ablation runners, pinned public repository fixtures, and measured reports in the Metrics page. The checked-in evidence covers static analysis and planning. See the [reproduction commands and metric definitions](docs/evaluation.md), [architecture](docs/architecture.md), and [step-by-step GitHub Actions setup](docs/ci-setup.md).
+
 ## Run locally
 
 Use Python 3.12 and Node.js 20 or newer. JavaScript candidates are checked with Node's syntax-only mode. Docker is needed for user-supplied tests. Use a Linux Docker engine or Docker Desktop configured with memory, swap, CPU, and PID controls. You can analyze code and request unverified migrations without Docker.

@@ -140,3 +140,20 @@ test('reload a completed job, review held-out evidence and download its artifact
   await page.getByRole('button', { name: 'Migrated ZIP' }).click()
   expect((await downloaded).suggestedFilename()).toBe('candidate.zip')
 })
+
+test('benchmark analytics displays missing behavioural measurements explicitly', async ({ page }) => {
+  await standardRoutes(page)
+  await page.route('**/api/benchmarks/summary', (route) => route.fulfill({ json: {
+    configuration: { mode: 'smoke', benchmark_version: '11.1', model: null },
+    recorded_rows: 3, planned_rows: 3,
+    summary: { smoke: {
+      runs: 3, target_syntax_validity: 2 / 3, behavioural_correctness_rate: null,
+      independent_verification_coverage: null, infrastructure_failures: 0, p95_migration_s: null, llm_requests: 0,
+    } },
+  } }))
+  await page.goto('./#metrics')
+  const results = page.getByRole('region', { name: 'Benchmark results' })
+  await expect(results.getByText('Behavioural measurements are unavailable for this run.')).toBeVisible()
+  await expect(results.getByRole('row', { name: /Static analysis smoke/ })).toContainText('66.7%')
+  await expect(results.getByRole('meter')).toHaveCount(0)
+})

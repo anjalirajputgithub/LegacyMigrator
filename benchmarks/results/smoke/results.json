@@ -1,0 +1,1113 @@
+{
+  "configuration": {
+    "benchmark_version": "11.1",
+    "mode": "smoke",
+    "model": null,
+    "temperature": null,
+    "seed": 42,
+    "cases": [
+      "integer-division",
+      "zero-division",
+      "map-list",
+      "filter-list",
+      "zip-list",
+      "xrange-sum",
+      "dictionary-membership",
+      "dictionary-items",
+      "old-except",
+      "legacy-print",
+      "unicode-length",
+      "unicode-normalization",
+      "long-arithmetic",
+      "reduce-balance",
+      "key-error",
+      "raw-input",
+      "loose-equality",
+      "numeric-addition",
+      "hoisted-variable",
+      "hoisted-function",
+      "shared-closure",
+      "function-scope",
+      "null-undefined",
+      "object-coercion",
+      "radix",
+      "js-exception",
+      "legacy-substr",
+      "arguments",
+      "numeric-boundary",
+      "closure-factory",
+      "browser-dom",
+      "negative-zero",
+      "python-invoice",
+      "commonjs-discount",
+      "commonjs-cycle"
+    ],
+    "strategies": [
+      "smoke"
+    ],
+    "corpus_sha256": "cb9c289ddb6f43906ceaaff8f34993b08b58da07d1bcbaccfcb9fd1f406c7a30",
+    "prices_per_million_usd": [
+      null,
+      null
+    ],
+    "embedder": null,
+    "runtime_images": {
+      "python": "python:3.12-slim",
+      "javascript": "node:20-slim",
+      "python2.7": "python:2.7.18-slim"
+    },
+    "rag_store": null,
+    "python2_enabled": false
+  },
+  "started_utc": "2026-12-21T08:09:46.067068+00:00",
+  "planned_rows": 35,
+  "recorded_rows": 35,
+  "requests_reserved": 0,
+  "summary": {
+    "smoke": {
+      "runs": 35,
+      "syntax_assessed": 35,
+      "target_syntax_validity": 0.9142857142857143,
+      "original_findings_with_syntax_result": 20,
+      "legacy_issue_resolution_rate": null,
+      "unit_test_pass_rate": null,
+      "differential_test_pass_rate": null,
+      "behavioural_correctness_rate": null,
+      "regression_rate": null,
+      "independent_verification_coverage": null,
+      "independent_checks_coverage": null,
+      "independent_checks_match_rate": null,
+      "unsupported": 2,
+      "infrastructure_failures": 0,
+      "repair_success_rate": null,
+      "repair_attempted_runs": 0,
+      "manual_review_rate": null,
+      "llm_requests": 0,
+      "input_tokens_reported": 0,
+      "output_tokens_reported": 0,
+      "requests_with_token_usage": 0,
+      "estimated_cost_usd": null,
+      "p50_migration_s": null,
+      "p95_migration_s": null,
+      "host_cpu_s": 1.3762809689999784,
+      "process_peak_rss_bytes": 178475008
+    }
+  },
+  "paired_against_d": {
+    "A": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "B": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "C": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-static": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-rag": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-critique": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-repair": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    }
+  },
+  "cases": [
+    {
+      "case": "integer-division",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0013272539999960031,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "zero-division",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0011238960000028442,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "map-list",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0009272289999984196,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "filter-list",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0010592949999974621,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "zip-list",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.000548602000002063,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "xrange-sum",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.005469486000002632,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "dictionary-membership",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.00857122600000082,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "dictionary-items",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0008746609999974453,
+      "process_peak_rss_bytes": 178212864,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "old-except",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": false,
+      "syntax_errors": [
+        "legacy.py: Python syntax error at line 4: multiple exception types must be parenthesized"
+      ],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.004872783999999797,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "legacy-print",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": false,
+      "syntax_errors": [
+        "legacy.py: Python syntax error at line 2: Missing parentheses in call to 'print'. Did you mean print(...)?"
+      ],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0044422209999979145,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "unicode-length",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.002816649999999754,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "unicode-normalization",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.004438802999999325,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "long-arithmetic",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": false,
+      "syntax_errors": [
+        "legacy.py: Python syntax error at line 2: invalid decimal literal"
+      ],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0004849540000009256,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "reduce-balance",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0010197539999978744,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "key-error",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0014503629999964573,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "raw-input",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": "Interactive stdin is outside supported characterization.",
+      "differential_checks": 0,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.004019963999994047,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "loose-equality",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.004547909000002903,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "numeric-addition",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.01059610500000474,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "hoisted-variable",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.009363484000004973,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "hoisted-function",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0014281819999979461,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "shared-closure",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 2,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.003425855999999783,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "function-scope",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 2,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.008316681000003712,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "null-undefined",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.007271753000004821,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "object-coercion",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0027064149999986853,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "radix",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.009313391999995702,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "js-exception",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.005551394999997683,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "legacy-substr",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0025018739999964623,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "arguments",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.008205144999998026,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "numeric-boundary",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0035311930000005987,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "closure-factory",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.001843764999996722,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "browser-dom",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": "DOM access requires a browser runtime.",
+      "differential_checks": 0,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.0043012199999949985,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "negative-zero",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 1,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 1,
+      "issues_resolved": 0,
+      "host_cpu_s": 0.9671379660000028,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "python-invoice",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "plan": {
+        "schema_version": 1,
+        "repository_id": "cb9f8ee09ba197613ad48ba1b4520300",
+        "source_sha256": "6384c9d1e1d1e81385a767822e4cb7a1892679a8b6767675c91e4f15a62fb97c",
+        "plan_id": "85d91377b8efef033cc86f97976b0f8ca5dfcc90ee83d87811e4cea06f3e9270",
+        "batches": [
+          {
+            "id": 1,
+            "files": [
+              "pricing.py"
+            ],
+            "migrate": [
+              "pricing.py"
+            ],
+            "depends_on": [],
+            "cyclic": false
+          },
+          {
+            "id": 2,
+            "files": [
+              "invoice.py"
+            ],
+            "migrate": [],
+            "depends_on": [
+              1
+            ],
+            "cyclic": false
+          }
+        ],
+        "order": [
+          "pricing.py",
+          "invoice.py"
+        ],
+        "parallel_layers": [
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "migration_files": [
+          "pricing.py"
+        ],
+        "affected_files": [
+          "invoice.py",
+          "pricing.py"
+        ],
+        "cycles": [],
+        "dependencies": [
+          {
+            "source": "invoice.py",
+            "reference": "pricing",
+            "target": "pricing.py",
+            "import_type": "from",
+            "symbols": [
+              "unit"
+            ],
+            "bindings": [
+              "unit"
+            ],
+            "line": 1,
+            "status": "local",
+            "reason": null
+          }
+        ],
+        "impacts": [
+          {
+            "path": "invoice.py",
+            "direct_dependents": [],
+            "transitive_dependents": [],
+            "cycle": false,
+            "risk": "low",
+            "reasons": [
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "pricing.py",
+            "direct_dependents": [
+              "invoice.py"
+            ],
+            "transitive_dependents": [
+              "invoice.py"
+            ],
+            "cycle": false,
+            "risk": "medium",
+            "reasons": [
+              "Public bindings have downstream consumers.",
+              "Has detected legacy or semantic review findings.",
+              "No statically linked test module was found."
+            ]
+          }
+        ],
+        "workload": {
+          "files": 1,
+          "affected": 2,
+          "legacy_findings": 0,
+          "dependency_edges": 1
+        },
+        "required_verification": [
+          "Target syntax and stable module interfaces",
+          "Applicable repository tests and original behavior replay"
+        ],
+        "warnings": []
+      },
+      "detected_files": 2,
+      "excluded": [],
+      "host_cpu_s": 0.23930142600000437,
+      "process_peak_rss_bytes": 178343936,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "commonjs-discount",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 2,
+      "issues_resolved": 0,
+      "plan": {
+        "schema_version": 1,
+        "repository_id": "b4592c6e957edf40258d5a8c7034611c",
+        "source_sha256": "0b0cc1b772da19f985190d04872b755491c6dcbf7979c32637ddece3d60644ff",
+        "plan_id": "8c2138e15195753ba797b4b7faa1b2fb39effb81c60f99ca908e0159bf0c384b",
+        "batches": [
+          {
+            "id": 1,
+            "files": [
+              "eligibility.cjs"
+            ],
+            "migrate": [
+              "eligibility.cjs"
+            ],
+            "depends_on": [],
+            "cyclic": false
+          },
+          {
+            "id": 2,
+            "files": [
+              "invoice.cjs"
+            ],
+            "migrate": [],
+            "depends_on": [
+              1
+            ],
+            "cyclic": false
+          }
+        ],
+        "order": [
+          "eligibility.cjs",
+          "invoice.cjs"
+        ],
+        "parallel_layers": [
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "migration_files": [
+          "eligibility.cjs"
+        ],
+        "affected_files": [
+          "eligibility.cjs",
+          "invoice.cjs"
+        ],
+        "cycles": [],
+        "dependencies": [
+          {
+            "source": "invoice.cjs",
+            "reference": "./eligibility.cjs",
+            "target": "eligibility.cjs",
+            "import_type": "require",
+            "symbols": [],
+            "bindings": [
+              "eligibility"
+            ],
+            "line": 1,
+            "status": "local",
+            "reason": null
+          }
+        ],
+        "impacts": [
+          {
+            "path": "eligibility.cjs",
+            "direct_dependents": [
+              "invoice.cjs"
+            ],
+            "transitive_dependents": [
+              "invoice.cjs"
+            ],
+            "cycle": false,
+            "risk": "medium",
+            "reasons": [
+              "Public bindings have downstream consumers.",
+              "Has detected legacy or semantic review findings.",
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "invoice.cjs",
+            "direct_dependents": [],
+            "transitive_dependents": [],
+            "cycle": false,
+            "risk": "low",
+            "reasons": [
+              "No statically linked test module was found."
+            ]
+          }
+        ],
+        "workload": {
+          "files": 1,
+          "affected": 2,
+          "legacy_findings": 2,
+          "dependency_edges": 1
+        },
+        "required_verification": [
+          "Target syntax and stable module interfaces",
+          "Applicable repository tests and original behavior replay"
+        ],
+        "warnings": []
+      },
+      "detected_files": 2,
+      "excluded": [],
+      "host_cpu_s": 0.018167966999996565,
+      "process_peak_rss_bytes": 178475008,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "commonjs-cycle",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": null,
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 2,
+      "issues_resolved": 0,
+      "plan": {
+        "schema_version": 1,
+        "repository_id": "dfcd6534f7c223cc03c906f9ce466943",
+        "source_sha256": "e7e8ff5a0b7109b4d9edb01a32f7620e1b59af07674a42e7f0e62304e9d457c2",
+        "plan_id": "8b79c1b1288381bc7b1ba4875f9b933f79f39e9c52adfa972415af301b1bec05",
+        "batches": [
+          {
+            "id": 1,
+            "files": [
+              "a.cjs",
+              "b.cjs"
+            ],
+            "migrate": [
+              "a.cjs",
+              "b.cjs"
+            ],
+            "depends_on": [],
+            "cyclic": true
+          }
+        ],
+        "order": [
+          "a.cjs",
+          "b.cjs"
+        ],
+        "parallel_layers": [
+          [
+            1
+          ]
+        ],
+        "migration_files": [
+          "a.cjs",
+          "b.cjs"
+        ],
+        "affected_files": [
+          "a.cjs",
+          "b.cjs"
+        ],
+        "cycles": [
+          [
+            "a.cjs",
+            "b.cjs"
+          ]
+        ],
+        "dependencies": [
+          {
+            "source": "a.cjs",
+            "reference": "./b.cjs",
+            "target": "b.cjs",
+            "import_type": "require",
+            "symbols": [],
+            "bindings": [
+              "b"
+            ],
+            "line": 1,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "b.cjs",
+            "reference": "./a.cjs",
+            "target": "a.cjs",
+            "import_type": "require",
+            "symbols": [],
+            "bindings": [
+              "a"
+            ],
+            "line": 1,
+            "status": "local",
+            "reason": null
+          }
+        ],
+        "impacts": [
+          {
+            "path": "a.cjs",
+            "direct_dependents": [
+              "b.cjs"
+            ],
+            "transitive_dependents": [
+              "b.cjs"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "Public bindings have downstream consumers.",
+              "Has detected legacy or semantic review findings.",
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "b.cjs",
+            "direct_dependents": [
+              "a.cjs"
+            ],
+            "transitive_dependents": [
+              "a.cjs"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "Public bindings have downstream consumers.",
+              "Has detected legacy or semantic review findings.",
+              "No statically linked test module was found."
+            ]
+          }
+        ],
+        "workload": {
+          "files": 2,
+          "affected": 2,
+          "legacy_findings": 2,
+          "dependency_edges": 2
+        },
+        "required_verification": [
+          "Target syntax and stable module interfaces",
+          "Applicable repository tests and original behavior replay"
+        ],
+        "warnings": []
+      },
+      "detected_files": 2,
+      "excluded": [],
+      "host_cpu_s": 0.02532209899999316,
+      "process_peak_rss_bytes": 178475008,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    }
+  ]
+}

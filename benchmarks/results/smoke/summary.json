@@ -1,0 +1,140 @@
+{
+  "configuration": {
+    "benchmark_version": "11.1",
+    "mode": "smoke",
+    "model": null,
+    "temperature": null,
+    "seed": 42,
+    "cases": [
+      "integer-division",
+      "zero-division",
+      "map-list",
+      "filter-list",
+      "zip-list",
+      "xrange-sum",
+      "dictionary-membership",
+      "dictionary-items",
+      "old-except",
+      "legacy-print",
+      "unicode-length",
+      "unicode-normalization",
+      "long-arithmetic",
+      "reduce-balance",
+      "key-error",
+      "raw-input",
+      "loose-equality",
+      "numeric-addition",
+      "hoisted-variable",
+      "hoisted-function",
+      "shared-closure",
+      "function-scope",
+      "null-undefined",
+      "object-coercion",
+      "radix",
+      "js-exception",
+      "legacy-substr",
+      "arguments",
+      "numeric-boundary",
+      "closure-factory",
+      "browser-dom",
+      "negative-zero",
+      "python-invoice",
+      "commonjs-discount",
+      "commonjs-cycle"
+    ],
+    "strategies": [
+      "smoke"
+    ],
+    "corpus_sha256": "cb9c289ddb6f43906ceaaff8f34993b08b58da07d1bcbaccfcb9fd1f406c7a30",
+    "prices_per_million_usd": [
+      null,
+      null
+    ],
+    "embedder": null,
+    "runtime_images": {
+      "python": "python:3.12-slim",
+      "javascript": "node:20-slim",
+      "python2.7": "python:2.7.18-slim"
+    },
+    "rag_store": null,
+    "python2_enabled": false
+  },
+  "started_utc": "2026-12-21T08:09:46.067068+00:00",
+  "planned_rows": 35,
+  "recorded_rows": 35,
+  "requests_reserved": 0,
+  "summary": {
+    "smoke": {
+      "runs": 35,
+      "syntax_assessed": 35,
+      "target_syntax_validity": 0.9142857142857143,
+      "original_findings_with_syntax_result": 20,
+      "legacy_issue_resolution_rate": null,
+      "unit_test_pass_rate": null,
+      "differential_test_pass_rate": null,
+      "behavioural_correctness_rate": null,
+      "regression_rate": null,
+      "independent_verification_coverage": null,
+      "independent_checks_coverage": null,
+      "independent_checks_match_rate": null,
+      "unsupported": 2,
+      "infrastructure_failures": 0,
+      "repair_success_rate": null,
+      "repair_attempted_runs": 0,
+      "manual_review_rate": null,
+      "llm_requests": 0,
+      "input_tokens_reported": 0,
+      "output_tokens_reported": 0,
+      "requests_with_token_usage": 0,
+      "estimated_cost_usd": null,
+      "p50_migration_s": null,
+      "p95_migration_s": null,
+      "host_cpu_s": 1.3762809689999784,
+      "process_peak_rss_bytes": 178475008
+    }
+  },
+  "paired_against_d": {
+    "A": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "B": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "C": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-static": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-rag": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-critique": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-repair": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    }
+  }
+}

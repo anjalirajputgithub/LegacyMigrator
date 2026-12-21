@@ -1,0 +1,822 @@
+{
+  "configuration": {
+    "benchmark_version": "11.1",
+    "mode": "public-static",
+    "model": null,
+    "temperature": null,
+    "seed": 42,
+    "cases": [
+      "public-humanize",
+      "public-deep-equal"
+    ],
+    "strategies": [
+      "smoke"
+    ],
+    "corpus_sha256": "927e9af8f261522b539781d4db1801587149fdfcf701e177d2cda4414652f7de",
+    "prices_per_million_usd": [
+      null,
+      null
+    ],
+    "embedder": null,
+    "runtime_images": {
+      "python": "python:3.12-slim",
+      "javascript": "node:20-slim",
+      "python2.7": "python:2.7.18-slim"
+    },
+    "rag_store": null,
+    "python2_enabled": false
+  },
+  "started_utc": "2026-12-21T08:10:00.709235+00:00",
+  "planned_rows": 2,
+  "recorded_rows": 2,
+  "requests_reserved": 0,
+  "summary": {
+    "smoke": {
+      "runs": 2,
+      "syntax_assessed": 2,
+      "target_syntax_validity": 1.0,
+      "original_findings_with_syntax_result": 14,
+      "legacy_issue_resolution_rate": null,
+      "unit_test_pass_rate": null,
+      "differential_test_pass_rate": null,
+      "behavioural_correctness_rate": null,
+      "regression_rate": null,
+      "independent_verification_coverage": null,
+      "independent_checks_coverage": null,
+      "independent_checks_match_rate": null,
+      "unsupported": 0,
+      "infrastructure_failures": 0,
+      "repair_success_rate": null,
+      "repair_attempted_runs": 0,
+      "manual_review_rate": null,
+      "llm_requests": 0,
+      "input_tokens_reported": 0,
+      "output_tokens_reported": 0,
+      "requests_with_token_usage": 0,
+      "estimated_cost_usd": null,
+      "p50_migration_s": null,
+      "p95_migration_s": null,
+      "host_cpu_s": 0.8767416409999953,
+      "process_peak_rss_bytes": 179785728
+    }
+  },
+  "paired_against_d": {
+    "A": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "B": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "C": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-static": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-rag": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-critique": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    },
+    "D-no-repair": {
+      "comparable_cases": 0,
+      "d_pass_other_fail": 0,
+      "other_pass_d_fail": 0,
+      "difference": null
+    }
+  },
+  "cases": [
+    {
+      "case": "public-humanize",
+      "language": "python",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": {
+        "language": "python",
+        "url": "https://github.com/jmoiron/humanize.git",
+        "commit": "a34c4e86fdc4804d1de287c34e7e007627fbe7c7",
+        "license": "MIT",
+        "paths": [
+          "humanize/__init__.py",
+          "humanize/compat.py",
+          "humanize/filesize.py",
+          "humanize/i18n.py",
+          "humanize/number.py",
+          "humanize/time.py",
+          "LICENCE"
+        ],
+        "scope": "Runtime package and independent filesize consumer. Locale catalogs, upstream tests and build tools are excluded."
+      },
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 0,
+      "issues_resolved": 0,
+      "plan": {
+        "schema_version": 1,
+        "repository_id": "000bd4c176511fd10a718e6659b8ccc4",
+        "source_sha256": "9ad3864c3bfe3885eb707676207728dc6ac937c415037f90caa7a33305640719",
+        "plan_id": "e9e84cea382099a2c57fa4206e65a54cab21e1ccb174a8847ed4cdbfaaab82a5",
+        "batches": [
+          {
+            "id": 1,
+            "files": [
+              "humanize/__init__.py",
+              "humanize/compat.py",
+              "humanize/filesize.py",
+              "humanize/i18n.py",
+              "humanize/number.py",
+              "humanize/time.py"
+            ],
+            "migrate": [
+              "humanize/filesize.py",
+              "humanize/number.py"
+            ],
+            "depends_on": [],
+            "cyclic": true
+          },
+          {
+            "id": 2,
+            "files": [
+              "consumer.py"
+            ],
+            "migrate": [],
+            "depends_on": [
+              1
+            ],
+            "cyclic": false
+          }
+        ],
+        "order": [
+          "humanize/__init__.py",
+          "humanize/compat.py",
+          "humanize/filesize.py",
+          "humanize/i18n.py",
+          "humanize/number.py",
+          "humanize/time.py",
+          "consumer.py"
+        ],
+        "parallel_layers": [
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "migration_files": [
+          "humanize/filesize.py",
+          "humanize/number.py"
+        ],
+        "affected_files": [
+          "consumer.py",
+          "humanize/__init__.py",
+          "humanize/compat.py",
+          "humanize/filesize.py",
+          "humanize/i18n.py",
+          "humanize/number.py",
+          "humanize/time.py"
+        ],
+        "cycles": [
+          [
+            "humanize/__init__.py",
+            "humanize/compat.py",
+            "humanize/filesize.py",
+            "humanize/i18n.py",
+            "humanize/number.py",
+            "humanize/time.py"
+          ]
+        ],
+        "dependencies": [
+          {
+            "source": "consumer.py",
+            "reference": "humanize.filesize",
+            "target": "humanize/filesize.py",
+            "import_type": "from",
+            "symbols": [
+              "naturalsize"
+            ],
+            "bindings": [
+              "naturalsize"
+            ],
+            "line": 1,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/__init__.py",
+            "reference": "humanize.time",
+            "target": "humanize/time.py",
+            "import_type": "from",
+            "symbols": [
+              "*"
+            ],
+            "bindings": [
+              "*"
+            ],
+            "line": 3,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/__init__.py",
+            "reference": "humanize.number",
+            "target": "humanize/number.py",
+            "import_type": "from",
+            "symbols": [
+              "*"
+            ],
+            "bindings": [
+              "*"
+            ],
+            "line": 4,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/__init__.py",
+            "reference": "humanize.filesize",
+            "target": "humanize/filesize.py",
+            "import_type": "from",
+            "symbols": [
+              "*"
+            ],
+            "bindings": [
+              "*"
+            ],
+            "line": 5,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/__init__.py",
+            "reference": "humanize.i18n",
+            "target": "humanize/i18n.py",
+            "import_type": "from",
+            "symbols": [
+              "activate",
+              "deactivate"
+            ],
+            "bindings": [
+              "activate",
+              "deactivate"
+            ],
+            "line": 6,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/compat.py",
+            "reference": "humanize",
+            "target": "humanize/__init__.py",
+            "import_type": "package_initializer",
+            "symbols": [],
+            "bindings": [],
+            "line": 0,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/compat.py",
+            "reference": "sys",
+            "target": null,
+            "import_type": "import",
+            "symbols": [],
+            "bindings": [
+              "sys"
+            ],
+            "line": 1,
+            "status": "stdlib",
+            "reason": null
+          },
+          {
+            "source": "humanize/filesize.py",
+            "reference": "humanize",
+            "target": "humanize/__init__.py",
+            "import_type": "package_initializer",
+            "symbols": [],
+            "bindings": [],
+            "line": 0,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/i18n.py",
+            "reference": "humanize",
+            "target": "humanize/__init__.py",
+            "import_type": "package_initializer",
+            "symbols": [],
+            "bindings": [],
+            "line": 0,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/i18n.py",
+            "reference": "gettext",
+            "target": null,
+            "import_type": "import",
+            "symbols": [],
+            "bindings": [
+              "gettext_module"
+            ],
+            "line": 2,
+            "status": "stdlib",
+            "reason": null
+          },
+          {
+            "source": "humanize/i18n.py",
+            "reference": "threading",
+            "target": null,
+            "import_type": "from",
+            "symbols": [
+              "local"
+            ],
+            "bindings": [
+              "local"
+            ],
+            "line": 3,
+            "status": "stdlib",
+            "reason": null
+          },
+          {
+            "source": "humanize/i18n.py",
+            "reference": "os.path",
+            "target": null,
+            "import_type": "import",
+            "symbols": [],
+            "bindings": [
+              "os"
+            ],
+            "line": 4,
+            "status": "stdlib",
+            "reason": null
+          },
+          {
+            "source": "humanize/number.py",
+            "reference": "humanize",
+            "target": "humanize/__init__.py",
+            "import_type": "package_initializer",
+            "symbols": [],
+            "bindings": [],
+            "line": 0,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/number.py",
+            "reference": "re",
+            "target": null,
+            "import_type": "import",
+            "symbols": [],
+            "bindings": [
+              "re"
+            ],
+            "line": 6,
+            "status": "stdlib",
+            "reason": null
+          },
+          {
+            "source": "humanize/number.py",
+            "reference": "fractions",
+            "target": null,
+            "import_type": "from",
+            "symbols": [
+              "Fraction"
+            ],
+            "bindings": [
+              "Fraction"
+            ],
+            "line": 7,
+            "status": "stdlib",
+            "reason": null
+          },
+          {
+            "source": "humanize/number.py",
+            "reference": ".",
+            "target": "humanize/__init__.py",
+            "import_type": "from",
+            "symbols": [],
+            "bindings": [],
+            "line": 8,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/number.py",
+            "reference": ".compat",
+            "target": "humanize/compat.py",
+            "import_type": "from_submodule",
+            "symbols": [],
+            "bindings": [
+              "compat"
+            ],
+            "line": 8,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/number.py",
+            "reference": ".i18n",
+            "target": "humanize/i18n.py",
+            "import_type": "from",
+            "symbols": [
+              "gettext",
+              "gettext_noop",
+              "pgettext"
+            ],
+            "bindings": [
+              "_",
+              "N_",
+              "P_"
+            ],
+            "line": 9,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/time.py",
+            "reference": "humanize",
+            "target": "humanize/__init__.py",
+            "import_type": "package_initializer",
+            "symbols": [],
+            "bindings": [],
+            "line": 0,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/time.py",
+            "reference": "time",
+            "target": "humanize/time.py",
+            "import_type": "import",
+            "symbols": [],
+            "bindings": [
+              "time"
+            ],
+            "line": 7,
+            "status": "local",
+            "reason": null
+          },
+          {
+            "source": "humanize/time.py",
+            "reference": "datetime",
+            "target": null,
+            "import_type": "from",
+            "symbols": [
+              "datetime",
+              "timedelta",
+              "date"
+            ],
+            "bindings": [
+              "datetime",
+              "timedelta",
+              "date"
+            ],
+            "line": 8,
+            "status": "stdlib",
+            "reason": null
+          },
+          {
+            "source": "humanize/time.py",
+            "reference": ".i18n",
+            "target": "humanize/i18n.py",
+            "import_type": "from",
+            "symbols": [
+              "ngettext",
+              "gettext"
+            ],
+            "bindings": [
+              "ngettext",
+              "_"
+            ],
+            "line": 9,
+            "status": "local",
+            "reason": null
+          }
+        ],
+        "impacts": [
+          {
+            "path": "consumer.py",
+            "direct_dependents": [],
+            "transitive_dependents": [],
+            "cycle": false,
+            "risk": "low",
+            "reasons": [
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "humanize/__init__.py",
+            "direct_dependents": [
+              "humanize/compat.py",
+              "humanize/filesize.py",
+              "humanize/i18n.py",
+              "humanize/number.py",
+              "humanize/time.py"
+            ],
+            "transitive_dependents": [
+              "consumer.py",
+              "humanize/compat.py",
+              "humanize/filesize.py",
+              "humanize/i18n.py",
+              "humanize/number.py",
+              "humanize/time.py"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "Shared dependency with multiple direct consumers.",
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "humanize/compat.py",
+            "direct_dependents": [
+              "humanize/number.py"
+            ],
+            "transitive_dependents": [
+              "consumer.py",
+              "humanize/__init__.py",
+              "humanize/filesize.py",
+              "humanize/i18n.py",
+              "humanize/number.py",
+              "humanize/time.py"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "humanize/filesize.py",
+            "direct_dependents": [
+              "consumer.py",
+              "humanize/__init__.py"
+            ],
+            "transitive_dependents": [
+              "consumer.py",
+              "humanize/__init__.py",
+              "humanize/compat.py",
+              "humanize/i18n.py",
+              "humanize/number.py",
+              "humanize/time.py"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "Shared dependency with multiple direct consumers.",
+              "Public bindings have downstream consumers.",
+              "Has detected legacy or semantic review findings.",
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "humanize/i18n.py",
+            "direct_dependents": [
+              "humanize/__init__.py",
+              "humanize/number.py",
+              "humanize/time.py"
+            ],
+            "transitive_dependents": [
+              "consumer.py",
+              "humanize/__init__.py",
+              "humanize/compat.py",
+              "humanize/filesize.py",
+              "humanize/number.py",
+              "humanize/time.py"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "Shared dependency with multiple direct consumers.",
+              "Public bindings have downstream consumers.",
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "humanize/number.py",
+            "direct_dependents": [
+              "humanize/__init__.py"
+            ],
+            "transitive_dependents": [
+              "consumer.py",
+              "humanize/__init__.py",
+              "humanize/compat.py",
+              "humanize/filesize.py",
+              "humanize/i18n.py",
+              "humanize/time.py"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "Public bindings have downstream consumers.",
+              "Has detected legacy or semantic review findings.",
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "humanize/time.py",
+            "direct_dependents": [
+              "humanize/__init__.py"
+            ],
+            "transitive_dependents": [
+              "consumer.py",
+              "humanize/__init__.py",
+              "humanize/compat.py",
+              "humanize/filesize.py",
+              "humanize/i18n.py",
+              "humanize/number.py"
+            ],
+            "cycle": true,
+            "risk": "high",
+            "reasons": [
+              "Participates in a circular dependency.",
+              "Public bindings have downstream consumers.",
+              "No statically linked test module was found."
+            ]
+          }
+        ],
+        "workload": {
+          "files": 2,
+          "affected": 7,
+          "legacy_findings": 0,
+          "dependency_edges": 14
+        },
+        "required_verification": [
+          "Target syntax and stable module interfaces",
+          "Applicable repository tests and original behavior replay"
+        ],
+        "warnings": []
+      },
+      "detected_files": 8,
+      "excluded": [],
+      "host_cpu_s": 0.8108330649999971,
+      "process_peak_rss_bytes": 179785728,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    },
+    {
+      "case": "public-deep-equal",
+      "language": "javascript",
+      "strategy": "smoke",
+      "unsupported": null,
+      "differential_checks": 2,
+      "provenance": {
+        "language": "javascript",
+        "url": "https://github.com/inspect-js/node-deep-equal.git",
+        "commit": "6261a56a70ca6d3a1cc03f6074e18405869312e8",
+        "license": "MIT",
+        "paths": [
+          "index.js",
+          "package.json",
+          "README.markdown"
+        ],
+        "scope": "Runtime module and independent consumer. Upstream tap/tape development dependencies are excluded."
+      },
+      "syntax_valid": true,
+      "syntax_errors": [],
+      "legacy_issues": 14,
+      "issues_resolved": 0,
+      "plan": {
+        "schema_version": 1,
+        "repository_id": "35bbe1de750f9031c74010ef59a7ff10",
+        "source_sha256": "57dc7340a3c1d74c868ed02f0f840f3a7752494148840ad26419da307735485a",
+        "plan_id": "3d36bee506b7423df8706fdb5848b30ccbd4594340f373bd5da8efefb7f2030b",
+        "batches": [
+          {
+            "id": 1,
+            "files": [
+              "index.js"
+            ],
+            "migrate": [
+              "index.js"
+            ],
+            "depends_on": [],
+            "cyclic": false
+          },
+          {
+            "id": 2,
+            "files": [
+              "consumer.cjs"
+            ],
+            "migrate": [],
+            "depends_on": [
+              1
+            ],
+            "cyclic": false
+          }
+        ],
+        "order": [
+          "index.js",
+          "consumer.cjs"
+        ],
+        "parallel_layers": [
+          [
+            1
+          ],
+          [
+            2
+          ]
+        ],
+        "migration_files": [
+          "index.js"
+        ],
+        "affected_files": [
+          "consumer.cjs",
+          "index.js"
+        ],
+        "cycles": [],
+        "dependencies": [
+          {
+            "source": "consumer.cjs",
+            "reference": "./index.js",
+            "target": "index.js",
+            "import_type": "require",
+            "symbols": [],
+            "bindings": [
+              "deepEqual"
+            ],
+            "line": 1,
+            "status": "local",
+            "reason": null
+          }
+        ],
+        "impacts": [
+          {
+            "path": "consumer.cjs",
+            "direct_dependents": [],
+            "transitive_dependents": [],
+            "cycle": false,
+            "risk": "low",
+            "reasons": [
+              "No statically linked test module was found."
+            ]
+          },
+          {
+            "path": "index.js",
+            "direct_dependents": [
+              "consumer.cjs"
+            ],
+            "transitive_dependents": [
+              "consumer.cjs"
+            ],
+            "cycle": false,
+            "risk": "medium",
+            "reasons": [
+              "Public bindings have downstream consumers.",
+              "Has detected legacy or semantic review findings.",
+              "No statically linked test module was found."
+            ]
+          }
+        ],
+        "workload": {
+          "files": 1,
+          "affected": 2,
+          "legacy_findings": 14,
+          "dependency_edges": 1
+        },
+        "required_verification": [
+          "Target syntax and stable module interfaces",
+          "Applicable repository tests and original behavior replay"
+        ],
+        "warnings": []
+      },
+      "detected_files": 4,
+      "excluded": [],
+      "host_cpu_s": 0.06590857599999822,
+      "process_peak_rss_bytes": 179785728,
+      "status": "static_only",
+      "unit": "not_run",
+      "differential": "not_run",
+      "reason": "Original source analyzed in target syntax mode."
+    }
+  ]
+}

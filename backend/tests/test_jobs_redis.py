@@ -96,7 +96,11 @@ def test_separate_rq_worker_acknowledges_running_cancel(monkeypatch, tmp_path):
                                   cwd=Path(__file__).resolve().parents[1],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as worker:
                 try:
-                    assert entered.wait(15), "The RQ worker never reached the configured model endpoint."
+                    # A fresh worker imports the full migration stack before its first request.
+                    assert entered.wait(60), (
+                        "The RQ worker never reached the configured model endpoint. "
+                        f"Last job state: {api.get(route).json()['status']}."
+                    )
                     current = api.post(route + "/cancel").json()
                     assert current["status"] == "cancel_requested"
                     assert api.get(route).json()["status"] == "cancel_requested"

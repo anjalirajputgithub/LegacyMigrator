@@ -16,6 +16,9 @@ for (const language of ['python', 'javascript']) test(`uploads a real ${language
   await expect(page.locator('.react-flow__node').first()).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: 'Migration plan', exact: true }).click()
   await expect(page.getByText('Batch 1', { exact: true })).toBeVisible()
+  if (process.env.LEGACY_E2E_USE_RAG === '1') {
+    await page.getByLabel('Index repository context').check()
+  }
   await page.getByRole('button', { name: 'Queue migration' }).click()
   await expect(page.getByRole('heading', { name: 'Migration report' })).toBeVisible({ timeout: 240_000 })
   await expect(page.locator('.event-list').getByText('artifacts', { exact: true })).toBeVisible()

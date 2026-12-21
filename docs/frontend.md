@@ -79,3 +79,11 @@ Set `$env:LEGACY_REQUIRE_VERIFIED = "1"` before the real browser test to require
 - The backend passed 179 offline tests and two Redis integration tests.
 - The Python and JavaScript browser demos used FastAPI, actual Redis and a separate RQ worker. Both replayed progress events and downloaded the report and candidate ZIP. Both recorded `needs_review` with verification skipped because the environment lacked Groq credentials and the Docker daemon did not expose the required resource controls.
 - All 24 Docker sandbox integration tests skipped for those missing controls. Full Groq-backed and Docker-verified browser runs remain to be confirmed on a configured host.
+
+## Phase 11 screenshots
+
+The built interface was captured from Chromium talking to the local FastAPI server. The Metrics screenshot shows the measured static corpus and marks behavioural results as unavailable. See the [Phase 11 evaluation](evaluation.md) for the live-run setup.
+
+![LegacyMigrator dashboard served by FastAPI](images/dashboard.jpg)
+
+![Measured benchmark summary on the Metrics page](images/benchmark-results.jpg)
